@@ -53,3 +53,7 @@ reporting ([`SECURITY.md`](SECURITY.md)). Which MADFAM service owns which capabi
 - Documentation: MIT.
 - Commons objects (`materials/*`, `projects/*`): CERN-OHL-W-2.0 (owner ruling,
   2026-10-10) ([`docs/licenses/`](docs/licenses/README.md)).
+
+## Capability inventory
+
+[Capability inventory](docs/capability-inventory.json) lists source-reviewed user tasks, entry points and supporting implementation. Coverage is partial.

@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "product": "pliego",
+  "service": "pliego",
+  "owner": "pliego",
+  "coverage": "partial",
+  "source_revision": "c697bf7bc99b6285de22a0b51e7517b03bd16fed",
+  "observed_at": "2026-12-09T13:11:11+00:00",
+  "capabilities": [
+    {
+      "id": "browse-folds",
+      "label": "Consultar el catálogo de pliegues",
+      "job": "Explorar los modelos de papel registrados en el catálogo.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/api/catalog.py",
+      "surfaces": [
+        {
+          "kind": "api",
+          "entry": "GET https://pliego-api.madfam.io/api/v1/catalog",
+          "action": "read",
+          "access": "anonymous",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/api/catalog.py"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "fold-studio",
+      "label": "Explorar un modelo de papel",
+      "job": "Abrir el estudio para manipular y observar el modelo de papel.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/web/studio/src/main.js",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://pliego-app.madfam.io/studio/",
+          "action": "read",
+          "access": "anonymous",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/web/studio/src/main.js"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "book-reader",
+      "label": "Recorrer un libro de papel",
+      "job": "Consultar las páginas y navegar por el libro en el lector de pliegos.",
+      "audience": "product_users",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/web/studio/src/book-reader.js",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://pliego-app.madfam.io/studio/",
+          "action": "read",
+          "access": "anonymous",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/pliego/blob/c697bf7bc99b6285de22a0b51e7517b03bd16fed/apps/web/studio/src/book-reader.js"
+        }
+      ],
+      "offers": []
+    }
+  ]
+}

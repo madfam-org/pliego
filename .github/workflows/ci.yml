@@ -32,9 +32,9 @@ env:
   TYPESCRIPT_VERSION: 5.9.3
   # The keystone (madfam-org/hyperobjects-spec) at a full commit SHA: the same SPEC_PIN as nightly.yml and the
   # commons' ci.yml (move them together). Only the stocks lane's sheet-behaviour drift gate installs it; the
-  # kernel never imports it (spec §5.40-§5.41). Package 0.20.0 adds reference objects,
-  # standard parts and edition contents/fit support, through hyperobjects-spec#78.
-  SPEC_PIN: "43ae9ae1f6d539123b95fd7ab77c3e8829ea49bd"
+  # kernel never imports it (spec §5.40-§5.41). Package 0.25.0 carries reference objects,
+  # standard parts and edition contents/fit support, through hyperobjects-spec#93.
+  SPEC_PIN: "3d7e5ca6e16f62cd55ca50760d870ec8d8178c58"
 
 jobs:
   agent-docs:

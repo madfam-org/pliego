@@ -75,6 +75,7 @@ export function normalizeCatalog(j, base) {
       slug: it.slug,
       title: it.title || it.name || { en: it.slug },
       summary: it.summary || it.description || null,
+      tags: Array.isArray(it.tags) ? it.tags.filter((t) => typeof t === 'string') : [],
       document: it.document ? new URL(it.document, base).href : null,
       thumbnail: sameOrigin(it.thumbnail, base),
       parameters: Array.isArray(it.parameters) ? it.parameters : [],
@@ -112,10 +113,27 @@ export function normalizeModes(raw) {
     .filter((m) => m !== null);
 }
 
-/** @returns {Promise<{source: 'api'|'demo', items: ReturnType<typeof normalizeCatalog>}>} */
-export async function loadCatalog(studioBase) {
+/** The catalog with its summaries in `lang` (`?lang=`, English when the API does not take it). */
+async function fetchCatalog(lang) {
+  if (lang && lang !== 'en') {
+    try { return await fetchJson(`${API}/catalog?lang=${encodeURIComponent(lang)}`); } catch { /* an API without ?lang= */ }
+  }
+  return fetchJson(`${API}/catalog`);
+}
+
+/** Slug → catalog summary in `lang`. @param {string} lang @returns {Promise<Map<string, string>>} */
+export async function fetchSummaries(lang) {
+  const items = normalizeCatalog(await fetchCatalog(lang), globalThis.location.href);
+  return new Map(items.map((it) => [it.slug, it.summary]));
+}
+
+/**
+ * @param {string} studioBase @param {string} [lang]
+ * @returns {Promise<{source: 'api'|'demo', items: ReturnType<typeof normalizeCatalog>}>}
+ */
+export async function loadCatalog(studioBase, lang = 'en') {
   try {
-    const j = await fetchJson(`${API}/catalog`);
+    const j = await fetchCatalog(lang);
     return { source: 'api', items: normalizeCatalog(j, new URL(`${API}/`, studioBase).href) };
   } catch {
     const url = new URL('demo/catalog.json', studioBase).href;
@@ -135,7 +153,7 @@ export async function fetchDocument(item, source, params, mode) {
  * GET /api/v1/objects/<slug> → the object's full manifest. The catalog is a summary (it reports a
  * parameter COUNT and bare mode ids); parameters, labelled modes and export formats come from here.
  * @param {string} slug
- * @returns {Promise<{parameters: any[], modes: {id: string, label: any}[], exports: string[]}>}
+ * @returns {Promise<{parameters: any[], modes: {id: string, label: any}[], exports: string[], description: any}>}
  */
 export async function fetchObject(slug) {
   const j = await fetchJson(`${API}/objects/${encodeURIComponent(slug)}`);
@@ -145,6 +163,7 @@ export async function fetchObject(slug) {
     parameters: Array.isArray(manifest.parameters) ? manifest.parameters : [],
     modes: modes.length ? modes : normalizeModes(j && j.modes),
     exports: Array.isArray(j && j.export_formats) ? j.export_formats : DEFAULT_EXPORTS,
+    description: (manifest.project && manifest.project.description) || null,
   };
 }
 

@@ -20,7 +20,7 @@ const h = (tag, attrs = {}, ...kids) => {
 const fmt = (v, digits = 0) => Number(v).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 // Manifest slider values: as many decimals as the step has; units as a reader writes them.
 const stepDigits = (step) => { const s = String(step ?? 1), i = s.indexOf('.'); return i < 0 ? 0 : Math.min(4, s.length - i - 1); };
-const UNIT_TEXT = { deg: '°', ratio: '' };
+const UNIT_TEXT = { deg: '°', ratio: '', count: '' };
 export function paramText(v, p) {
   const u = p.unit in UNIT_TEXT ? UNIT_TEXT[p.unit] : p.unit || '';
   return `${fmt(v, stepDigits(p.step))}${u === '°' ? u : u ? ` ${u}` : ''}`;
@@ -54,7 +54,8 @@ export function renderCatalog(list, items, current, i18n, onSelect) {
       h('span', { class: 'catalog-title', text: title }),
       it.summary ? h('span', { class: 'catalog-summary', text: i18n.loc(it.summary) }) : null);
     if (it.thumbnail) {
-      const thumb = h('img', { class: 'catalog-thumb', src: it.thumbnail, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async' });
+      // `loading` before `src`: an image given its src first is fetched at once, lazy or not.
+      const thumb = h('img', { loading: 'lazy', class: 'catalog-thumb', src: it.thumbnail, alt: '', width: 56, height: 56, decoding: 'async' });
       thumb.addEventListener('error', () => { thumb.remove(); btn.classList.remove('has-thumb'); });
       btn.prepend(thumb);
       btn.classList.add('has-thumb');
@@ -227,7 +228,7 @@ export function exportButtons(formats) {
 /**
  * Export buttons. Without the API they stay focusable but aria-disabled, with a visible tooltip.
  * @param {HTMLElement} box @param {HTMLElement} note @param {string[]} formats @param {boolean} api
- * @param {I18n} i18n @param {(fmt: string) => void} onExport @param {() => void} onLocalSvg
+ * @param {I18n} i18n @param {(fmt: string) => void} onExport @param {(() => void) | null} onLocalSvg null while no document is shown
  */
 export function renderExports(box, note, formats, api, i18n, onExport, onLocalSvg) {
   box.replaceChildren();
@@ -240,6 +241,7 @@ export function renderExports(box, note, formats, api, i18n, onExport, onLocalSv
     btn.addEventListener('click', () => { if (api) onExport(f); });
     box.append(btn);
   }
+  if (!onLocalSvg) return;
   const local = h('button', { type: 'button', class: 'chip export export-local', text: i18n.t('export.svgLocal') });
   local.addEventListener('click', onLocalSvg);
   box.append(local);

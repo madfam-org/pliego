@@ -112,6 +112,8 @@ its 50-minute budget (the summary then says INCOMPLETE and how many documents fi
 
 `build-deploy.yml` is **dispatch-only** until the project is onboarded to Enclii; it calls Enclii's
 reusable `build-publish.yml` pinned to a full commit SHA on Enclii `main`, with named secrets only.
+A green run has not deployed: it proposes the digest pin on a branch, and merging that pull request
+deploys ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), "Build and pin").
 
 ## Runtime contract
 

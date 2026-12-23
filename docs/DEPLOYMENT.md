@@ -68,8 +68,16 @@ Janua redirect URIs in lockstep.
 `.github/workflows/build-deploy.yml` is **dispatch-only** until onboarding. A preflight job checks
 the commons pin (`verify_commons_pin.py --require --min-cartridges 1`) and the deploy path filter
 (`verify_deploy_paths.py`), then calls Enclii's reusable `build-publish.yml` pinned to a full SHA on
-Enclii `main`: buildx, GHCR push, keyless cosign sign and verify, the digest pin committed to
-`infra/k8s/production/kustomization.yaml`, and the lifecycle callback that registers the Release.
+Enclii `main`: buildx, GHCR push, keyless cosign sign and verify, and the digest pin for
+`infra/k8s/production/kustomization.yaml`.
+
+**A build does not deploy by itself.** `main` requires status checks, so the workflow proposes the
+pin on a `ci/pin-…` branch (`pin_mode: pull-request`) and the run ends green with a "Not deployed
+yet" warning. Open the pull request from the link in the run summary; its checks start at once, and
+merging it deploys. If several are open, merge the newest and close the others. The lifecycle
+callback that registers the Release is sent on the merge only by a workflow with a `push` trigger
+for the kustomization, which this one does not have yet (step 8 below).
+
 The all-zero digest in the kustomization is a placeholder that never resolves.
 
 ## First deploy: what must happen, in order

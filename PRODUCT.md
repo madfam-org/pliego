@@ -39,7 +39,8 @@ The repository names uses, not personas:
 
 1. Find an object in the catalog and see it fold. *(studio)*
 2. Change its size, paper and mode, and watch the paper respond. *(studio)*
-3. Take the files away: SVG, DXF, PDF, HPGL, GLB, FOLD, or everything in one ZIP. *(HONEST_STATUS)*
+3. Take the files away: SVG, DXF, PDF, HPGL, GLB, FOLD, or a ZIP with the document, its cut files
+   and its values. *(HONEST_STATUS)*
 4. Share a link to that exact object. *(studio)*
 
 ## Place in the family

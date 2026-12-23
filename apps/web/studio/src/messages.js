@@ -24,7 +24,7 @@ export function createMessages(i18n, el) {
     el.retry.hidden = !onRetry;
     el.status.textContent = text(said);
   };
-  el.retry.addEventListener('click', () => { const again = onRetry; if (again) again(); });
+  el.retry.addEventListener('click', () => { const again = onRetry; if (again) { el.region.focus({ preventScroll: true }); again(); } });   // the button is about to go
   return {
     /** The notice above the viewer; no key clears it. `retry` adds the "Try again" button. */
     notice(key = '', vars = undefined, retry = null) { noticed = key ? { key, vars } : null; onRetry = key ? retry : null; draw(); },

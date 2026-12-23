@@ -57,9 +57,9 @@ export class OrbitCamera {
     this.target = [center[0], center[1], center[2]];
     const r = Math.max(radius, 10);
     const half = Math.min(this.fovy / 2, Math.atan(Math.tan(this.fovy / 2) * (aspect > 0 ? aspect : 1)));
-    this.distance = clamp(r / Math.sin(half) * 1.15, this.minDistance, this.maxDistance);
-    this.minDistance = r * 0.15;
+    this.minDistance = r * 0.15;   // this object's limits first: the last one's may be too small for it
     this.maxDistance = Math.max(r * 30, 500);
+    this.distance = clamp(r / Math.sin(half) * 1.15, this.minDistance, this.maxDistance);
     this.home = { target: [...this.target], yaw: this.yaw, pitch: this.pitch, distance: this.distance };
   }
 

@@ -9,8 +9,9 @@ import { createMessages } from '../studio/src/messages.js';
 import { needsPhysics } from '../studio/src/needs-engine.js';
 import { sheetTint, LINE_STYLE } from '../studio/src/diagram.js';
 import { loadCatalog, normalizeCatalog } from '../studio/src/data.js';
-import { paramText } from '../studio/src/panels.js';
+import { keepFocus, paramText } from '../studio/src/panels.js';
 import { OrbitCamera } from '../studio/src/render/camera.js';
+import { stickyTop } from '../studio/src/sticky-column.js';
 import { overlayStale } from '../studio/src/frame-loop.js';
 import { createI18n, syncLangQuery } from '../shared/i18n.js';
 import { STUDIO_STRINGS } from '../studio/src/strings.js';
@@ -61,7 +62,7 @@ test('a ?lang= in the address follows the language chosen; an address without on
 
 test('messages are kept as keys: a language change rewrites them, a retry runs once offered', () => {
   const node = () => ({ textContent: '', hidden: false, attrs: {}, on: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, f) { this.on[k] = f; } });
-  const el = { notice: node(), noticeText: node(), retry: node(), status: node(), busy: node(), region: node() };
+  const el = { notice: node(), noticeText: node(), retry: node(), status: node(), busy: node(), region: { ...node(), focus() { this.focused = true; } } };
   const i18n = createI18n(STUDIO_STRINGS, 'en');
   const m = createMessages(i18n, /** @type {any} */ (el));
   let again = 0;
@@ -142,4 +143,36 @@ test('the crease overlay is built again once its buffer went back to the Worker'
   assert.equal(overlayStale(shown, true), true);
   structuredClone(shown.positions, { transfer: [shown.positions.buffer] });   // what recycling does
   assert.equal(overlayStale(shown, false), true);
+});
+
+test('the camera frames a large object after a small one: the last limits do not apply', () => {
+  const after = new OrbitCamera(), fresh = new OrbitCamera();
+  after.fit([0, 0, 0], 15, 0.7);
+  after.fit([0, 0, 0], 300, 0.7);
+  fresh.fit([0, 0, 0], 300, 0.7);
+  assert.equal(after.distance, fresh.distance);
+  assert.ok(after.distance > 1000);
+});
+
+test('the viewer column sticks by its foot when it is taller than the window', () => {
+  assert.equal(stickyTop(600, 900, 37), 14);
+  const top = stickyTop(900, 600, 37);
+  assert.equal(top + 900, 600 - 37 - 14);   // its last line rests above the status bar
+});
+
+test('focus returns to the same control after a rebuild, and is left alone when it was elsewhere', () => {
+  const focused = [];
+  const control = (name) => ({ focus: () => focused.push(name) });
+  const box = { now: ['a', 'b'].map(control), querySelectorAll() { return this.now; } };
+  const before = globalThis.document;
+  globalThis.document = { activeElement: box.now[1] };
+  try {
+    const refocus = keepFocus(box, 'button');
+    box.now = ['a2', 'b2'].map(control);
+    refocus();
+    assert.deepEqual(focused, ['b2']);
+    globalThis.document.activeElement = control('outside');
+    keepFocus(box, 'button')();
+    assert.deepEqual(focused, ['b2']);
+  } finally { globalThis.document = before; }
 });

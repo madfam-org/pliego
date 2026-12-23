@@ -123,6 +123,24 @@ def test_catalog_filters_and_search(client, tree):
     assert facets["class"] == {"base": 1}
 
 
+def test_catalog_summary_language(client, tree):
+    path = _add_cartridge(tree, "paper-crane") / "project.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["project"]["description"] = {"en": "A bird.", "es": "Un ave.\nSegunda línea."}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def summary(query: str) -> str:
+        items = client.get(f"/api/v1/catalog?q=paper-crane{query}", base_url=API).get_json()["items"]
+        return items[0]["summary"]
+
+    assert summary("") == summary("&lang=en") == "A bird."
+    assert summary("&lang=es") == "Un ave."
+    assert summary("&lang=fr") == "A bird."  # the manifest has no French: English, never empty
+    resp = client.get("/api/v1/catalog?lang=de", base_url=API)
+    assert resp.status_code == 400
+    assert resp.get_json()["allowed"] == ["en", "es", "fr", "pt"]
+
+
 @pytest.mark.parametrize("query", ["", "q=crane", "class=base", "tag=bird&q=paper"])
 def test_catalog_walks_the_files_once_per_request(client, tree, monkeypatch, query):
     """One state snapshot per request: before, matches() re-ran the stat walk for every record

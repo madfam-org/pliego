@@ -19,7 +19,7 @@ from pathlib import Path
 from flask import Blueprint, Response, abort, g, request, send_file
 
 from . import generator
-from .catalog import Catalog, StockLibrary
+from .catalog import SUMMARY_LANGS, Catalog, StockLibrary
 from .manifest import Cartridge, Mode, PayloadError, resolve_request
 from .metrics import Metrics
 from .ratelimit import RateLimiter, client_key
@@ -41,7 +41,7 @@ OPENAPI_CONTRACT = {
     },
 }
 log = logging.getLogger("pliego.api.v1")
-CATALOG_QUERY_KEYS = frozenset({"q", "domain", "class", "difficulty", "tag"})
+CATALOG_QUERY_KEYS = frozenset({"q", "domain", "class", "difficulty", "tag", "lang"})
 _SAFE_FILENAME = re.compile(r"[^a-z0-9._-]+")
 OPENAPI_FILE = Path(__file__).with_name("openapi.json")
 
@@ -153,8 +153,11 @@ def create_blueprint(catalog: Catalog, stocks: StockLibrary, renderer: Renderer,
                          allowed=sorted(CATALOG_QUERY_KEYS))
         if any(len(v) > 200 for v in request.args.values()):
             return error(400, "query values are limited to 200 characters")
+        lang = request.args.get("lang", "en")
+        if lang not in SUMMARY_LANGS:
+            return error(400, f"unknown language {lang!r}", allowed=list(SUMMARY_LANGS))
         filters = {k: request.args.get(k, "") for k in ("domain", "class", "difficulty", "tag")}
-        return json_response(catalog.search(q=request.args.get("q", ""), **filters))
+        return json_response(catalog.search(q=request.args.get("q", ""), lang=lang, **filters))
 
     @bp.get("/api/v1/objects/<slug>")
     def object_detail(slug: str):

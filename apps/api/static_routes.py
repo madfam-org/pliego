@@ -147,6 +147,14 @@ class StaticSite:
         resp.add_etag()
         return resp.make_conditional(request)
 
+    def not_found(self) -> Response | None:
+        """apps/web/404.html with status 404 (its links are absolute, any path can show it)."""
+        path = self.web_file("404.html")
+        if path is None:
+            return None
+        return Response(self.stamp(path.read_text(encoding="utf-8"), "/"), status=404,
+                        content_type=HTML)
+
     def file_response(self, path: Path, url_path: str) -> Response:
         if path.suffix.lower() == ".html":
             return self.html_response(path, url_path)

@@ -30,6 +30,7 @@ import argparse
 import dataclasses
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -47,6 +48,8 @@ from .render import Renderer, RenderError
 INDEX = "index.json"
 INDEX_FORMAT = "pliego.thumbnails"
 URL_PREFIX = "/projects/"
+THUMB_CSS_PX = 56      # .catalog-thumb in apps/web/studio/studio.css
+THUMB_STROKE_PX = 0.8  # a crease at that size: visible, and dense tessellations stay open
 SVG_OPTIONS = {"palette": "diagram", "registration": False, "labels": False, "profile": "default"}
 BUILD_TIMEOUT_S = 120.0  # a build runs many renders side by side; the API's 30 s is for one
 
@@ -113,11 +116,26 @@ def _ensure_kernel(settings: Settings) -> None:
             sys.path.insert(0, src)
 
 
+def legible_strokes(svg: str) -> str:
+    """Widen the exporter's strokes so a preview still reads at the size the studio shows it.
+
+    The exporter draws fabrication strokes in millimetres (0.3 mm). A 187 mm sheet shown at 56 CSS
+    px turns those into 0.09 px, a scatter of dots. Every stroke is raised to THUMB_STROKE_PX at
+    that size; geometry, colours and dash patterns stay as exported.
+    """
+    box = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', svg)
+    if box is None:
+        return svg
+    floor = max(float(box.group(1)), float(box.group(2))) / THUMB_CSS_PX * THUMB_STROKE_PX
+    return re.sub(r'stroke-width="([\d.]+)"',
+                  lambda m: f'stroke-width="{max(float(m.group(1)), floor):.3g}"', svg)
+
+
 def svg_from_document(document: bytes) -> bytes:
     """The thumbnail drawn from a rendered sheet document (diagram palette, no marks or labels)."""
     from pliego.export.svg import to_svg
 
-    return to_svg(json.loads(document), **SVG_OPTIONS).encode("utf-8")
+    return legible_strokes(to_svg(json.loads(document), **SVG_OPTIONS)).encode("utf-8")
 
 
 def render_svg(renderer: Renderer, cart: Cartridge) -> bytes:

@@ -110,12 +110,14 @@ def create_app(settings: Settings | None = None) -> Flask:
         version=VERSION, revision=settings.revision,
         require_commons=settings.require_commons, trusted_header=settings.trusted_ip_header))
     thumbnails_mod.register(app, previews)  # before the static catch-all: /projects/<slug>.svg
-    static_routes.register(app, settings, hosts, api_index)
+    site = static_routes.register(app, settings, hosts, api_index)
 
     @app.errorhandler(HTTPException)
     def _http_error(exc: HTTPException):
         if request.path.startswith(_JSON_PATHS) or request.method != "GET":
             return error(exc.code or 500, exc.description or exc.name)
+        if exc.code == 404 and hosts.kind() != "api":
+            return site.not_found() or exc
         return exc
 
     @app.errorhandler(Exception)

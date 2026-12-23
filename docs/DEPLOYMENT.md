@@ -63,6 +63,20 @@ at boot and the app fails closed while one is absent.
 `scripts/qa/verify_canonical_host.py` keeps the hosts in `enclii.yaml`, the host and CORS env and the
 Janua redirect URIs in lockstep.
 
+## Cloudflare's analytics script
+
+Cloudflare adds its analytics script to pages it proxies. Pliego's Content-Security-Policy blocks it, so
+it collected nothing and logged an error on every page. Since 2026-12-23 every page answers with
+`Cache-Control: no-cache, no-transform`, which asks the edge to pass it as built. The edge does not
+compress such a page, so `apps/api/static_routes.py` gzips pages itself. The Cloudflare account was not
+changed.
+
+The check, asking for the page as a browser does (it prints `0`):
+
+```bash
+curl -s -H 'Accept: text/html' https://pliego.madfam.io/ | grep -c cloudflareinsights
+```
+
 ## Build and pin
 
 `.github/workflows/build-deploy.yml` is **dispatch-only** until onboarding. A preflight job checks

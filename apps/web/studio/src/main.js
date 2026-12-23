@@ -9,7 +9,7 @@ import { loadCatalog, fetchSummaries, fetchDocument, regenerate, exportDownload,
 import { engineOptions, estimateVertices, physicsFits, tooSlow } from './physics.js';
 import { parseShare, buildShare, coerceParams, paramsForMode, paramStrings, hasParams } from './share.js';
 import { buildDiagram, highlightStep, serializeDiagram, createOverlay, createEngineOverlay, buildLegend } from './diagram.js';
-import { createChangeTracker, keepRunning, overlayStale, planSteps, quietLimit } from './frame-loop.js';
+import { createChangeTracker, keepRunning, overlayStale, planSteps, playbackTime, quietLimit } from './frame-loop.js';
 import { WorkerWorld, startEngineWorker, retireEngineWorker } from './world-proxy.js';
 import { probeStep } from './engine-worker.js';
 import { renderCatalog, renderModes, renderParams, renderControls, renderSteps, renderExports, stepIndex } from './panels.js';
@@ -429,7 +429,7 @@ const ovView = { positions: new Float32Array(0), colors: new Float32Array(0), fa
 /** @type {{positions: Float32Array, colors: Float32Array} | null} */
 let shownOverlay = null;
 let scheduled = false, redraw = true, quiet = 0, received = 0;
-let last = 0, acc = 0, frames = 0, fpsT = 0;
+let last = 0, acc = 0, stepped = 0, frames = 0, fpsT = 0;
 
 function kick() {
   if (scheduled || document.hidden) return;
@@ -460,16 +460,16 @@ function frame(now) {
   if (!world || state.failed) { last = 0; return; }
   let changed = false;
   try {
-    if (state.playing) advancePlayback(dt);
+    const remote = world instanceof WorkerWorld;
+    if (state.playing) advancePlayback(playbackTime(state.engine ? state.engine.kind : 'stub', dt, remote ? world.received - received : stepped, STEP));
     // The paper engine takes one fixed step per frame at most: its steps are the expensive part, and
     // catching up would only make a slow frame slower. The preview may catch up to four. A Worker
     // engine is stepped by pumpRemote, one step in flight at most.
-    const remote = world instanceof WorkerWorld;
     if (remote) pumpRemote();
     else {
       const maxSteps = settled() ? 0 : state.engine && state.engine.kind === 'engine' ? 1 : 4;
       const plan = planSteps(acc, dt, STEP, maxSteps);
-      acc = plan.acc;
+      acc = plan.acc; stepped = plan.n;
       for (let i = 0; i < plan.n; i++) {
         const t0 = performance.now();
         world.step(STEP);

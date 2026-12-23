@@ -36,9 +36,20 @@ export function lightExtent(bounds) {
   return bounds.radius * 1.25 + 5;
 }
 
-/** Orthographic light view-projection enclosing the bounding sphere (and the ground under it). */
+/**
+ * Height (mm) of the drawn table: y = 0, or just under the paper when a pose dips below that. A rigid
+ * fold program holds one face still and swings the rest about it, through y = 0 for many origami
+ * bases; a table left at y = 0 would hide that paper. Only the drawing moves, never the pose.
+ * @param {{min: number[]}} bounds
+ */
+export function tableHeight(bounds) {
+  return Math.min(0, bounds.min[1]) - 0.15;
+}
+
+/** Orthographic light view-projection enclosing the bounding sphere (and the table under it). */
 export function lightViewProj(bounds, out = new Float32Array(16)) {
-  const c = [bounds.center[0], Math.max(bounds.center[1], 0) / 2, bounds.center[2]];
+  const table = Math.min(0, bounds.min[1]);
+  const c = [bounds.center[0], (Math.max(bounds.center[1], table) + table) / 2, bounds.center[2]];
   const r = lightExtent(bounds);
   const eye = vec3.add(c, vec3.scale(LIGHT_DIR, r * 3));
   const view = mat4.lookAt(eye, c, Math.abs(LIGHT_DIR[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0]);

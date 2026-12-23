@@ -100,6 +100,17 @@ export function planSteps(acc, dt, step, maxSteps) {
   return { n, acc: a };
 }
 
+/**
+ * Seconds of the fold program to play this frame. The preview shows a control's value at once, so it
+ * plays in real time. The paper engine follows a control at its own pace, so playback advances by the
+ * steps it has taken: a slow device folds slowly, and the step label never runs ahead of the paper.
+ * @param {'engine'|'stub'} engine @param {number} dt seconds since the last frame
+ * @param {number} steps engine steps since the last frame @param {number} step fixed step (s)
+ */
+export function playbackTime(engine, dt, steps, step) {
+  return engine === 'engine' ? steps * step : dt;
+}
+
 /** Identical poses in a row after which the world counts as settled and is not stepped. */
 export function quietLimit(engine) {
   return engine === 'engine' ? QUIET_FRAMES_ENGINE : QUIET_FRAMES_PREVIEW;

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mat4, quat, vec3, hexToLinear, DEG } from '../studio/src/render/math.js';
 import { OrbitCamera, rayPlane } from '../studio/src/render/camera.js';
-import { computeBounds, computeNormals, lightViewProj, normalsMissing } from '../studio/src/render/scene.js';
+import { computeBounds, computeNormals, lightViewProj, normalsMissing, tableHeight } from '../studio/src/render/scene.js';
 
 const near = (a, b, eps = 1e-5) => Math.abs(a - b) <= eps;
 const vnear = (a, b, eps = 1e-5) => a.every((x, i) => near(x, b[i], eps));
@@ -79,6 +79,19 @@ test('rayPlane intersects and rejects parallel / behind', () => {
   assert.deepEqual(rayPlane([0, 10, 0], [0, -1, 0], [0, 0, 0], [0, 1, 0]), [0, 0, 0]);
   assert.equal(rayPlane([0, 10, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]), null);
   assert.equal(rayPlane([0, 10, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]), null);
+});
+
+test('the table stays under the paper: a fold that swings below y = 0 is never hidden', () => {
+  const flat = computeBounds([0, 0, 0, 100, 0, 0, 0, 0, 100]);
+  assert.equal(tableHeight(flat), -0.15, 'paper resting on the table: the table stays at y = 0');
+  assert.equal(tableHeight(computeBounds([0, 40, 0, 100, 90, 0])), -0.15, 'paper in the air: the table does not rise');
+  const dip = computeBounds([0, 0, 0, 100, 0, 0, 50, -103, 40]);   // the bird base halfway through its collapse
+  assert.ok(tableHeight(dip) < -103 && tableHeight(dip) > -104, 'just under the lowest paper');
+  const L = lightViewProj(dip);
+  for (const q of [[50, -103, 40], [100, 0, 0], [0, 0, 0]]) {
+    const p = [0, 1, 2].map((k) => L[k] * q[0] + L[k + 4] * q[1] + L[k + 8] * q[2] + L[k + 12]);
+    assert.ok(p.every((x) => x > -1 && x < 1), `${q} casts its shadow`);
+  }
 });
 
 test('scene helpers: bounds, normals, light matrix', () => {

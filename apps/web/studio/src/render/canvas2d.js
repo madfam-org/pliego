@@ -11,7 +11,7 @@
 
 import { OrbitCamera } from './camera.js';
 import { hexToLinear } from './math.js';
-import { computeBounds, readTheme, LIGHT_DIR } from './scene.js';
+import { computeBounds, tableHeight, readTheme, LIGHT_DIR } from './scene.js';
 import { baryWeights, locateUv, localToUv, CAP_HEIGHT_EM, INK, TEXT_EM_PX } from './printed.js';
 import { backingSize, coarsePointer } from '../frame-loop.js';
 
@@ -122,15 +122,16 @@ export function createCanvas2DRenderer(canvas) {
       // Background and ground (a soft disc under the scene, fading into the background).
       ctx.fillStyle = toCss(theme.clear);
       ctx.fillRect(0, 0, W, H);
-      const gc = [bounds.center[0], 0, bounds.center[2]];
+      const gc = [bounds.center[0], tableHeight(bounds), bounds.center[2]];
+      const gx = m[4] * gc[1] + m[12], gy = m[5] * gc[1] + m[13], gw = m[7] * gc[1] + m[15];   // a point at table height
       const R = bounds.radius * 2.2 + 60;
       const ground = [];
       for (let k = 0; k < 40; k++) {
         const a = (k / 40) * Math.PI * 2;
         const x = gc[0] + Math.cos(a) * R, z = gc[2] + Math.sin(a) * R;
-        const w = m[3] * x + m[11] * z + m[15];
+        const w = m[3] * x + m[11] * z + gw;
         if (w <= 1e-6) continue;
-        ground.push([((m[0] * x + m[8] * z + m[12]) / w * 0.5 + 0.5) * W, (0.5 - (m[1] * x + m[9] * z + m[13]) / w * 0.5) * H]);
+        ground.push([((m[0] * x + m[8] * z + gx) / w * 0.5 + 0.5) * W, (0.5 - (m[1] * x + m[9] * z + gy) / w * 0.5) * H]);
       }
       if (ground.length > 2) {
         ctx.beginPath();
@@ -140,19 +141,18 @@ export function createCanvas2DRenderer(canvas) {
         ctx.fill();
       }
 
-      // Planar shadows: project every triangle onto y = 0 along the light; one fill = union.
+      // Planar shadows: project every triangle onto the table along the light; one fill = union.
       const L = LIGHT_DIR;
       ctx.beginPath();
       for (let t = 0; t < nt; t++) {
         let ok = true;
         const pts = [];
         for (let k = 0; k < 3; k++) {
-          const v = I[t * 3 + k] * 3, y = P[v + 1];
-          if (y < -0.5) { ok = false; break; }
+          const v = I[t * 3 + k] * 3, y = P[v + 1] - gc[1];   // height above the table
           const x = P[v] - (L[0] / L[1]) * y, z = P[v + 2] - (L[2] / L[1]) * y;
-          const w = m[3] * x + m[11] * z + m[15];
+          const w = m[3] * x + m[11] * z + gw;
           if (w <= 1e-6) { ok = false; break; }
-          pts.push(((m[0] * x + m[8] * z + m[12]) / w * 0.5 + 0.5) * W, (0.5 - (m[1] * x + m[9] * z + m[13]) / w * 0.5) * H);
+          pts.push(((m[0] * x + m[8] * z + gx) / w * 0.5 + 0.5) * W, (0.5 - (m[1] * x + m[9] * z + gy) / w * 0.5) * H);
         }
         if (!ok) continue;
         ctx.moveTo(pts[0], pts[1]); ctx.lineTo(pts[2], pts[3]); ctx.lineTo(pts[4], pts[5]); ctx.closePath();

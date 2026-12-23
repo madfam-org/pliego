@@ -1,8 +1,9 @@
 # Product
 
-> **DRAFT, 2026-12-22, not yet read by the owner.** Every line restates something this repository
-> already says; the source is named after it. Nothing here is a ruling. Where the repository says
-> nothing, the line is an open question at the end.
+> **DRAFT, 2026-12-22.** The owner has ruled on the four lines marked *(owner, 2026-12-23)*: the first
+> audience, the landing's second action, the accessibility standard and the tone. The owner has not
+> reviewed the rest: each of those lines restates something this repository already says, with its source named
+> after it, and is not a ruling.
 
 ## Platform
 
@@ -29,6 +30,9 @@ Production changes only when a build is dispatched. *(README, HONEST_STATUS, lan
 
 ## Users
 
+**First audience: makers**, people who have a cutter, a plotter or a printer and want to make the object.
+Packaging designers come second. *(owner, 2026-12-23)*
+
 The repository names uses, not personas:
 
 - people who make the object: laser cutters, drag-knife plotters, print. *(landing, "Cut, score, fold")*
@@ -42,6 +46,10 @@ The repository names uses, not personas:
 3. Take the files away: SVG, DXF, PDF, HPGL, GLB, FOLD, or a ZIP with the document, its cut files
    and its values. *(HONEST_STATUS)*
 4. Share a link to that exact object. *(studio)*
+
+On the landing, the first action is to open the studio. The second is to go straight to one real object
+folding in the studio. *(owner, 2026-12-23)* **Not built yet:** the second button is still "Why “pliego”?",
+and which objects the landing may show is an open question below.
 
 ## Place in the family
 
@@ -57,15 +65,17 @@ its domain and the others reference it. Solid hardware is never modelled here. *
 - Free software: the code is AGPL-3.0-only, the commons CERN-OHL-W-2.0. *(README)*
 - No prices in this repository. *(architecture §2)*
 
+## Tone
+
+Plain, precise, hands-on. *(owner, 2026-12-23)*
+
 ## Accessibility and languages
 
 - English, Spanish, French and Portuguese at parity, enforced by a test. *(i18n-parity)*
 - Keyboard operation with native controls, reduced motion respected, light and dark. *(studio, landing)*
-- Target recorded for interface work: WCAG 2.2 AA. *(proposed here, not stated elsewhere)*
+- The standard to hold is WCAG 2.2 AA. *(owner, 2026-12-23)* It is the target, not a claim that Pliego meets
+  it: nobody has tested the landing or the studio with a screen reader yet.
 
-## Open questions for the owner
+## Open question for the owner
 
-1. Who is the first audience: makers, teachers, paper engineers, packaging designers?
-2. What should a first visitor do on the landing besides opening the studio?
-3. Is WCAG 2.2 AA the standard to hold?
-4. Which tone words describe the brand? The repository has none.
+- Which real objects may the landing show? The second action above waits for this answer.

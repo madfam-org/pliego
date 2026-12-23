@@ -275,3 +275,14 @@ def test_unknown_page_gets_the_site_404(make_app, tree):
     assert c.get("/api/v1/nowhere", base_url=LANDING).mimetype == "application/json"
     page.unlink()
     assert c.get("/deep/nowhere", base_url=LANDING).status_code == 404  # still a 404 without it
+
+
+def test_the_local_archive_companion_is_not_served(make_app, tree):
+    """The image copies all of apps/web; the companion pilot in it is a local preview only."""
+    folder = tree / "apps" / "web" / "companion"
+    folder.mkdir()
+    (folder / "index.html").write_text("<h1>Companion</h1>", encoding="utf-8")
+    c = make_app().test_client()
+    for host in (LANDING, APP):
+        for path in ("/companion", "/companion/", "/companion/index.html"):
+            assert c.get(path, base_url=host).status_code == 404

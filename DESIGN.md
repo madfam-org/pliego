@@ -165,7 +165,8 @@ perforation short dashes, cut and outline solid.
 - **Display** (600, `clamp(2.3rem, 5vw, 3.9rem)`, 1.05): the landing's one H1.
 - **Headline** (600, `clamp(1.7rem, 3vw, 2.3rem)`, 1.15): landing sections.
 - **Title** (600, 1.45rem): the object's name in the studio; panel headings use the same serif at 1rem.
-- **Body** (400, 17 px / 1.6 on the landing, 15 px / 1.45 in the studio): at most about 46em / 72ch.
+- **Body** (400, 17 px / 1.6 on the landing, 15 px / 1.45 in the studio): at most 36em or 60ch, which is about 80
+  characters a line.
 - **Notes** (0.8 to 0.85rem, second ink): hints, counts, units. Changing numbers use tabular figures.
 - **Serif italic**: only for the word *pliego*, step captions and step notes.
 

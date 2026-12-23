@@ -114,7 +114,8 @@ def _pause_seconds(container: dict) -> int:
 
 def graceful_timeout(root: Path) -> tuple[int, list[str]]:
     path = root / GUNICORN
-    found = re.search(r"^graceful_timeout = (\d+)$", path.read_text(encoding="utf-8"), re.M) if path.is_file() else None
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    found = re.search(r"^graceful_timeout = (\d+)$", text, re.MULTILINE)
     if found is None:
         return 0, [f"{GUNICORN}: no `graceful_timeout = <seconds>` line (the grace period is checked against it)"]
     return int(found.group(1)), []

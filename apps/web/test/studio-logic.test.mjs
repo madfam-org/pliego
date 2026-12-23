@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseShare, buildShare, coerceParams, paramsForMode, paramStrings, hasParams } from '../studio/src/share.js';
 import { normalizeCatalog, normalizeModes, renderBody, sameOrigin } from '../studio/src/data.js';
 import { lineKind } from '../studio/src/diagram.js';
@@ -22,6 +23,18 @@ test('share URL round-trips slug, params and view; keeps test overrides', () => 
   assert.equal(s.view, '2d');
   assert.equal(s.renderer, 'canvas2d');
   assert.equal(parseShare('', '').view, '3d');
+});
+
+test('the landing sends its second button to the bird base, folding on arrival; share links do not autoplay', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const href = html.match(/<a class="btn btn-ghost" href="([^"]+)" data-i18n="hero\.fold"/)?.[1].replace(/&amp;/g, '&');
+  const u = new URL(String(href), 'https://pliego.madfam.io');
+  assert.equal(u.pathname, '/studio/');
+  const s = parseShare(u.search, u.hash);
+  assert.equal(s.slug, 'bird-base');
+  assert.equal(s.play, true);
+  assert.equal(parseShare('?slug=bird-base', '').play, false);
+  assert.equal(new URL(buildShare('https://x/studio/', { slug: 'bird-base', keep: u.searchParams })).searchParams.has('play'), false);
 });
 
 test('share URL carries the mode in the query only when given', () => {

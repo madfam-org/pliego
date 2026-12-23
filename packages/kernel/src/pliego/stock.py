@@ -40,6 +40,7 @@ CLI (drift gate, read-proof line ``stock: cards=N drift=D``)::
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import os
@@ -373,6 +374,20 @@ def _appearance(card: dict[str, Any]) -> dict[str, Any]:
     out = {k: app[k] for k in ("front", "back") if isinstance(app.get(k), str)
            and _COLOR.match(app[k])}
     return {"appearance": out} if out else {}
+
+
+def fabrication(card: dict[str, Any] | str, root: Path | str | None = None) -> dict[str, Any]:
+    """The card's ``fabrication`` block (``min_feature_mm``, scoring, cutting, glue and, when the
+    card has one, ``perforation``), as a copy: changing it does not change the card.
+
+    ``card`` is a stock card dict or a committed stock slug. This is how a cartridge reads a
+    stock's smallest feature. :func:`load_card` is a file loader, which the platform's cartridge
+    sandbox refuses by name, and :func:`snapshot` is the sheet-document snapshot (spec §5.2),
+    which carries no fabrication limits.
+    """
+    if isinstance(card, str):
+        card = load_card(card, root)
+    return copy.deepcopy(card["fabrication"])
 
 
 # ---------------------------------------------------------------- loading

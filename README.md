@@ -36,8 +36,8 @@ node --test packages/engine/test/*.test.js                                      
 python3 -m unittest discover -s scripts/qa/tests -v                    # compliance lanes
 ```
 
-CI: `ci.yml` on every pull request (guards, compliance, kernel, stocks, engine, web, API with the
-strict prerender, manifests, secrets); `image.yml` builds the production image (no push) and boots it
+CI: `ci.yml` on every pull request (guards, compliance, kernel, stocks, engine, web, local MCP,
+API with the strict prerender, manifests, secrets); `image.yml` builds the production image (no push) and boots it
 on every pull request that can change it; `nightly.yml` runs daily: the whole corpus through
 `pliego-spec`, then the simulation matrix on every third document (informational). The table is in
 [`docs/HONEST_STATUS.md`](docs/HONEST_STATUS.md) and the lane rules in [`AGENTS.md`](AGENTS.md).
@@ -53,3 +53,7 @@ reporting ([`SECURITY.md`](SECURITY.md)). Which MADFAM service owns which capabi
 - Documentation: MIT.
 - Commons objects (`materials/*`, `projects/*`): CERN-OHL-W-2.0 (owner ruling,
   2026-10-10) ([`docs/licenses/`](docs/licenses/README.md)).
+
+## Capability inventory
+
+[Capability inventory](docs/capability-inventory.json) lists source-reviewed user tasks, entry points and supporting implementation. Coverage is partial.

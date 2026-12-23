@@ -24,12 +24,13 @@ function htmlKeys(html) {
   const keys = new Set();
   for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) keys.add(m[1]);
   for (const m of html.matchAll(/data-i18n-attr="([^"]+)"/g)) for (const pair of m[1].split(';')) keys.add(pair.split(':')[1].trim());
+  for (const m of html.matchAll(/data-title-key="([^"]+)"/g)) keys.add(m[1]);
   return keys;
 }
 
 for (const [name, table, html, jsDir] of [
-  ['studio', STUDIO_STRINGS, 'studio/index.html', 'studio/src'],
-  ['landing', LANDING_STRINGS, 'index.html', 'assets'],
+  ['studio', STUDIO_STRINGS, ['studio/index.html'], 'studio/src'],
+  ['landing', LANDING_STRINGS, ['index.html', '404.html'], 'assets'],
 ]) {
   test(`${name}: key parity across ${LANGS.join('/')}`, () => {
     const en = Object.keys(table.en).sort();
@@ -48,11 +49,13 @@ for (const [name, table, html, jsDir] of [
   });
 
   test(`${name}: every key used in HTML and JS exists`, () => {
-    const used = htmlKeys(read(html));
+    const used = new Set(html.flatMap((page) => [...htmlKeys(read(page))]));
     for (const f of readdirSync(join(WEB, jsDir)).filter((x) => x.endsWith('.js'))) {
       const src = read(`${jsDir}/${f}`);
       for (const m of src.matchAll(/\bt\(\s*'([a-z0-9.]+)'/g)) used.add(m[1]);
       for (const m of src.matchAll(/i18n\.t\(\s*'([a-z0-9.]+)'/g)) used.add(m[1]);
+      // messages.js takes keys: status('…'), notice('…'), fail('…')
+      for (const m of src.matchAll(/\b(?:status|notice|fail)\(\s*'([a-zA-Z0-9]+\.[a-zA-Z0-9.]+)'/g)) used.add(m[1]);
     }
     if (name === 'studio') for (const k of ['outline', 'mountain', 'valley', 'cut', 'score', 'perforation']) used.add(`diagram.${k}`);
     assert.ok(used.size > 10, `scanned too few keys (${used.size})`);

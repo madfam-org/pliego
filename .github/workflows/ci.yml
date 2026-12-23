@@ -32,9 +32,9 @@ env:
   TYPESCRIPT_VERSION: 5.9.3
   # The keystone (madfam-org/hyperobjects-spec) at a full commit SHA: the same SPEC_PIN as nightly.yml and the
   # commons' ci.yml (move them together). Only the stocks lane's sheet-behaviour drift gate installs it; the
-  # kernel never imports it (spec §5.40-§5.41). Package 0.20.0 adds reference objects,
-  # standard parts and edition contents/fit support, through hyperobjects-spec#78.
-  SPEC_PIN: "43ae9ae1f6d539123b95fd7ab77c3e8829ea49bd"
+  # kernel never imports it (spec §5.40-§5.41). Package 0.25.0 carries reference objects,
+  # standard parts and edition contents/fit support, through hyperobjects-spec#93.
+  SPEC_PIN: "3d7e5ca6e16f62cd55ca50760d870ec8d8178c58"
 
 jobs:
   agent-docs:
@@ -286,6 +286,29 @@ jobs:
         if: steps.detect.outputs.present != 'true'
         run: |
           echo "skip: apps/web/test does not exist yet"
+
+  mcp:
+    name: Local MCP (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts/mcp-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Install (frozen lockfile, no install scripts; corepack runs the pnpm that package.json pins)
+        run: corepack pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts
+      - name: Test (node --test; the catalogue is mocked, no network)
+        # `node --test` over a directory with no test files reports `# tests 0` and exits 0: a silent pass.
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap ./*.test.mjs | tee "$RUNNER_TEMP/mcp-tap.txt"
+          grep -Eq '^# tests [1-9]' "$RUNNER_TEMP/mcp-tap.txt" || { echo "mcp: FAIL 0 tests ran"; exit 1; }
 
   api:
     name: API (pytest, OpenAPI drift)

@@ -86,8 +86,9 @@ def asset_token(url_path: str, path: Path) -> str:
     return digest.hexdigest()[:10]
 
 
-# Files under apps/web that are tooling, not site: never served.
-WEB_PRIVATE_DIRS = frozenset({"scripts", "test", "tests", "node_modules"})
+# Files under apps/web that are tooling, not site: never served. `companion` is the archive pilot, a
+# local preview (`dev-server.mjs --companion`) that is not approved for production.
+WEB_PRIVATE_DIRS = frozenset({"companion", "scripts", "test", "tests", "node_modules"})
 WEB_PRIVATE_FILES = frozenset({"dev-server.mjs", "package.json", "package-lock.json"})
 
 
@@ -146,6 +147,14 @@ class StaticSite:
         resp = Response(self.stamp(html, page_url), content_type=HTML)
         resp.add_etag()
         return resp.make_conditional(request)
+
+    def not_found(self) -> Response | None:
+        """apps/web/404.html with status 404 (its links are absolute, any path can show it)."""
+        path = self.web_file("404.html")
+        if path is None:
+            return None
+        return Response(self.stamp(path.read_text(encoding="utf-8"), "/"), status=404,
+                        content_type=HTML)
 
     def file_response(self, path: Path, url_path: str) -> Response:
         if path.suffix.lower() == ".html":

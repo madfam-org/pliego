@@ -23,6 +23,7 @@ from .manifest import SLUG_RE, Cartridge, ManifestError, parse_cartridge
 log = logging.getLogger("pliego.api.catalog")
 
 FACET_KEYS = ("domain", "class", "difficulty", "tag")
+SUMMARY_LANGS = ("en", "es", "fr", "pt")  # the languages every commons manifest carries
 
 
 def strict_json_loads(text: str):
@@ -68,8 +69,9 @@ class _StatMemo:
             return self._value
 
 
-def _i18n_first_line(value) -> str:
-    text = value.get("en", "") if isinstance(value, dict) else ""
+def _i18n_first_line(value, lang: str = "en") -> str:
+    """The first line of an i18n text in ``lang``, or in English when that language is missing."""
+    text = (value.get(lang) or value.get("en", "")) if isinstance(value, dict) else ""
     return text.split("\n", 1)[0] if isinstance(text, str) else ""
 
 
@@ -121,13 +123,13 @@ class Catalog:
             return None
         return self.state()["cartridges"].get(slug)
 
-    def record(self, cart: Cartridge) -> dict:
+    def record(self, cart: Cartridge, lang: str = "en") -> dict:
         project = cart.manifest["project"]
         hyper = cart.manifest.get("hyperobject") or {}
         return {
             "slug": cart.slug,
             "name": project["name"],
-            "summary": _i18n_first_line(project.get("description")),
+            "summary": _i18n_first_line(project.get("description"), lang),
             # same-origin preview URL when the built thumbnail exists (apps/api/thumbnails.py)
             "thumbnail": self._thumbnail_for(cart.slug),
             "difficulty": project.get("difficulty"),
@@ -141,11 +143,11 @@ class Catalog:
                            if isinstance(i, dict)],
         }
 
-    def search(self, q: str = "", **filters: str) -> dict:
+    def search(self, q: str = "", lang: str = "en", **filters: str) -> dict:
         # ONE snapshot per request: every state() call is a stat walk of every manifest and script
         # (139 cartridges → 140 walks per request when matches() called it per record).
         cartridges = self.state()["cartridges"]
-        records = [self.record(c) for _, c in sorted(cartridges.items())]
+        records = [self.record(c, lang) for _, c in sorted(cartridges.items())]
         needle = q.strip().lower()
 
         def matches(rec: dict) -> bool:

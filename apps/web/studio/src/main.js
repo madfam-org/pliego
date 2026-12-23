@@ -5,11 +5,11 @@
 
 import { createI18n, LANG_EVENT } from '../../shared/i18n.js';
 import { STUDIO_STRINGS } from './strings.js';
-import { loadCatalog, fetchDocument, regenerate, exportDownload, exportFileName, downloadBlob, loadEngine, loadPreview, fetchObject, latestOnly } from './data.js';
+import { loadCatalog, fetchSummaries, fetchDocument, regenerate, exportDownload, exportFileName, downloadBlob, loadEngine, loadPreview, fetchObject, latestOnly } from './data.js';
 import { engineOptions, estimateVertices, physicsFits, tooSlow } from './physics.js';
 import { parseShare, buildShare, coerceParams, paramsForMode, paramStrings, hasParams } from './share.js';
-import { buildDiagram, highlightStep, serializeDiagram, createOverlay, createEngineOverlay, legendKinds, LINE_STYLE } from './diagram.js';
-import { createChangeTracker, keepRunning, planSteps, quietLimit } from './frame-loop.js';
+import { buildDiagram, highlightStep, serializeDiagram, createOverlay, createEngineOverlay, buildLegend } from './diagram.js';
+import { createChangeTracker, keepRunning, overlayStale, planSteps, quietLimit } from './frame-loop.js';
 import { WorkerWorld, startEngineWorker, retireEngineWorker } from './world-proxy.js';
 import { probeStep } from './engine-worker.js';
 import { renderCatalog, renderModes, renderParams, renderControls, renderSteps, renderExports, stepIndex } from './panels.js';
@@ -18,7 +18,12 @@ import { sheetsFromDocument } from './render/scene.js';
 import { attachViewerInput } from './viewer-input.js';
 import { readingBook, fitBookCamera } from './book-layout.js';
 import { BookWorld } from './book-world.js';
-import { syncReadingMode } from './reading-mode.js';
+import { syncPhysics, syncReadingMode } from './reading-mode.js';
+import { needsPhysics } from './needs-engine.js';
+import { createMessages } from './messages.js';
+import { filterRows } from './catalog-search.js';
+import { homeHref } from './home-link.js';
+import { stickColumn } from './sticky-column.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const i18n = createI18n(STUDIO_STRINGS);
@@ -59,50 +64,45 @@ const state = {
   where: /** @type {'worker'|'main'|null} */ (null),   // where the paper engine steps
 };
 
-function status(msg) { $('st-msg').textContent = msg || ''; }
-function notice(msg) { const n = $('viewer-notice'); n.textContent = msg || ''; n.hidden = !msg; }
+const messages = createMessages(i18n, { notice: $('viewer-notice'), noticeText: $('notice-text'), retry: $('btn-retry'), status: $('st-msg'), busy: $('viewer-busy'), region: $('viewer-col') });
+const { status, notice, busy } = messages;
 
-// ---------- physics-dependence (stub engine only) ----------
-function needsEngine(id) {
-  if (!state.engine || state.engine.kind !== 'stub' || !state.json) return false;
-  const j = state.json;
-  const c = (j['pliego:controls'] || []).find((x) => x.id === id);
-  if (!c) return false;
-  if (c.kind === 'wind') return true;
-  const joins = j['pliego:joins'] || [];
-  // every mechanism this control moves, directly or through `ride` (spec §5.18), moves its sheets
-  // in the preview; a join between two of those sheets moves with them
-  const mechs = j['pliego:mechanisms'] || [];
-  const byId = new Map(mechs.map((m) => [m.id, m]));
-  const onControl = (m, depth = 0) => (m.control || m.angle_control) === id ||
-    (m.ride !== undefined && byId.has(m.ride) && depth < mechs.length && onControl(byId.get(m.ride), depth + 1));
-  const driven = mechs.filter((m) => onControl(m));
-  const moving = new Set(driven.flatMap((m) => m.sheets_moving || []));
-  for (const m of driven) {
-    if (m.type === 'slide') return true;
-    if (joins.some((jn) => jn.mechanism === m.id)) return true;   // driven pins / sliders
-  }
-  return driven.length > 0 && joins.some((jn) => (jn.type === 'glue' || jn.type === 'pivot' || jn.type === 'string') && jn.a && jn.b &&
-    moving.has(jn.a.sheet) !== moving.has(jn.b.sheet || ''));
-}
+/** Preview engine only: this control needs the paper engine. */
+const needsEngine = (id) => !!state.engine && state.engine.kind === 'stub' && !!state.json && needsPhysics(state.json, id);
 
 // ---------- rendering of panels ----------
 function renderAll() {
-  const items = state.catalog ? state.catalog.items : [];
-  $('catalog-source').textContent = state.catalog ? i18n.t(state.catalog.source === 'api' ? 'catalog.source.api' : 'catalog.source.demo') : '';
-  renderCatalog($('catalog-list'), items, state.item && state.item.slug, i18n, (slug) => selectItem(slug, null, null));
+  renderList();
   if (!state.item) return;
   $('object-title').textContent = i18n.loc(state.item.title);
   document.title = `${i18n.loc(state.item.title)} — ${i18n.t('app.title')}`;
   renderModes($('mode-field'), state.item.modes, state.mode, state.catalog?.source === 'api', i18n, onMode);
   renderParams($('params-form'), $('params-note'), activeParams(), state.params, state.catalog?.source === 'api', i18n, onParam);
-  renderExports($('exports'), $('export-note'), state.item.exports, state.catalog?.source === 'api', i18n, onExport, onLocalSvg);
+  renderDocument();
+}
+
+/** The catalog and the object's description: what a new set of summaries changes. */
+function renderList() {
+  const items = state.catalog ? state.catalog.items : [];
+  $('catalog-source').textContent = state.catalog && state.catalog.source !== 'api' ? i18n.t('catalog.source.demo') : '';
+  renderCatalog($('catalog-list'), items, state.item && state.item.slug, i18n, (slug) => selectItem(slug, null, null));
+  filterCatalog();
+  $('object-summary').textContent = state.item ? i18n.loc(state.item.description || state.item.summary) : '';
+}
+
+/** What a new document changes; never the parameters, or the slider in use would lose its focus. */
+function renderDocument() {
+  renderExports($('exports'), $('export-note'), state.item.exports, state.catalog?.source === 'api', i18n, onExport, state.json ? onLocalSvg : null);
   if (state.json) buildDiagramView();
   if (state.controls) state.controls.relabel();
   if (state.json) state.updateSteps = renderSteps($('steps'), $('steps-card'), state.json, i18n, (v) => setPrimary(v, true));
   syncSteps();
   renderStatusStatic();
   syncReadingMode(state, i18n);
+}
+
+function filterCatalog() {
+  filterRows({ list: $('catalog-list'), count: $('catalog-count'), none: $('catalog-none') }, state.catalog ? state.catalog.items : [], $('catalog-search').value, i18n);
 }
 
 function renderStatusStatic() {
@@ -117,23 +117,7 @@ function buildDiagramView() {
   const box = $('diagram');
   const title = i18n.t('diagram.title', { title: i18n.loc(state.item.title) });
   state.diagram = buildDiagram(state.json, { title });
-  const legend = document.createElement('ul');
-  legend.className = 'legend';
-  legend.setAttribute('aria-label', i18n.t('diagram.legend'));
-  for (const kind of legendKinds(state.json)) {
-    const li = document.createElement('li');
-    const sw = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    sw.setAttribute('viewBox', '0 0 40 10'); sw.setAttribute('aria-hidden', 'true'); sw.setAttribute('class', 'swatch');
-    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    const st = LINE_STYLE[kind];
-    for (const [k, v] of Object.entries({ x1: 2, y1: 5, x2: 38, y2: 5, stroke: st.stroke, 'stroke-width': 2, 'stroke-dasharray': st.dash || '', class: `line line-${kind}` })) ln.setAttribute(k, String(v));
-    sw.append(ln);
-    const span = document.createElement('span');
-    span.textContent = i18n.t(`diagram.${kind}`);
-    li.append(sw, span);
-    legend.append(li);
-  }
-  box.replaceChildren(state.diagram, legend);
+  box.replaceChildren(state.diagram, buildLegend(state.json, i18n));
   syncSteps();
 }
 
@@ -226,15 +210,15 @@ function activeParams() {
 async function regenerateCurrent() {
   if (state.catalog?.source !== 'api') return;
   const current = latestDocument.begin();
-  status(i18n.t('params.regenerating'));
+  status('params.regenerating'); busy(true);
   try {
     const json = await regenerate(state.item.slug, state.params, state.mode);
     if (!current()) return;   // a newer change is on its way: this answer is stale
     await useDocument(json);
-    status('');
+    status();
   } catch (e) {
-    if (current()) status(i18n.t('params.failed', { error: e instanceof Error ? e.message : String(e) }));
-  }
+    if (current()) status('params.failed', { error: e instanceof Error ? e.message : String(e) });
+  } finally { if (current()) busy(false); }
 }
 
 async function onMode(id) {
@@ -253,23 +237,22 @@ async function onParam(id, value) {
 }
 
 async function onExport(format) {
-  status(i18n.t('export.started', { name: exportFileName(state.item.slug, state.mode, format) }));
-  try { const { blob, name } = await exportDownload(state.item.slug, state.params, format, state.mode); downloadBlob(blob, name); }
-  catch (e) { status(i18n.t('export.failed', { error: e instanceof Error ? e.message : String(e) })); }
+  status('export.started', { name: exportFileName(state.item.slug, state.mode, format) });
+  try { const { blob, name } = await exportDownload(state.item.slug, state.params, format, state.mode); downloadBlob(blob, name); status('export.done', { name }, true); }
+  catch (e) { status('export.failed', { error: e instanceof Error ? e.message : String(e) }); }
 }
 
 function onLocalSvg() {
   if (!state.diagram) return;
   const name = `${state.mode ? `${state.item.slug}-${state.mode}` : state.item.slug}-crease-pattern.svg`;
   downloadBlob(new Blob([serializeDiagram(state.diagram)], { type: 'image/svg+xml' }), name);
-  status(i18n.t('export.started', { name }));
+  status('export.done', { name }, true);
 }
 
 // ---------- document / world ----------
-function fail(key, e) {
-  const msg = e instanceof Error ? e.message : String(e);
+function fail(key, e, retry = null) {
   state.failed = true;
-  notice(i18n.t(key, { error: msg }));
+  notice(key, { error: e instanceof Error ? e.message : String(e) }, retry);
   console.error(e);
 }
 
@@ -286,18 +269,12 @@ function noteStep(ms) {
     setTimeout(async () => {
       if (!state.json) return;
       await useDocument(state.json, { preview: true });
-      notice(i18n.t('physics.slow', { ms: Math.round(avg) }));
+      notice('physics.slow', { ms: Math.round(avg) });
     }, 0);
   }
 }
 
-function syncPhysicsButton() {
-  const btn = $('btn-physics');
-  const available = !!(state.physics && state.physics.kind === 'engine');
-  btn.disabled = !available;
-  btn.title = available ? '' : i18n.t('physics.unavailable');
-  btn.setAttribute('aria-pressed', String(!!(state.engine && state.engine.kind === 'engine')));
-}
+const syncPhysicsButton = () => syncPhysics($('btn-physics'), state.physics, state.engine, i18n);
 
 let docGen = 0;
 async function useDocument(json, opts = {}) {
@@ -306,7 +283,7 @@ async function useDocument(json, opts = {}) {
   if (state.grabbing) state.world?.release(); state.grabbing = null; state.holdingLeaf = false;
   state.json = json;
   state.failed = false;
-  notice('');
+  notice();
   setPlaying(false);
   if (state.world && typeof state.world.dispose === 'function') state.world.dispose();
   state.world = null;
@@ -319,7 +296,7 @@ async function useDocument(json, opts = {}) {
   state.engine = physicsOk && state.physicsWanted && !opts.preview && fits ? state.physics : state.preview;
   const real = state.engine.kind === 'engine';
   const heavyNotice = physicsOk && state.physicsWanted && !opts.preview && !fits
-    ? i18n.t('physics.heavy', { n: estimateVertices(json, engineOptions(json).meshEdge) }) : '';
+    ? { n: estimateVertices(json, engineOptions(json).meshEdge) } : null;
   /** @type {WorkerWorld | null} */
   let remote = null;
   if (real && !book) {
@@ -355,7 +332,7 @@ async function useDocument(json, opts = {}) {
       else try { ms = probeStep(state.world, STEP, () => performance.now()); } catch (e) { fail('error.engine', e); }
       if (tooSlow(ms)) {
         await useDocument(json, { preview: true });
-        notice(i18n.t('physics.slow', { ms: Math.round(ms) }));
+        notice('physics.slow', { ms: Math.round(ms) });
         return;
       }
     }
@@ -365,7 +342,7 @@ async function useDocument(json, opts = {}) {
   }
   syncPhysicsButton();
   renderStatusStatic();
-  if (heavyNotice && !state.failed) notice(heavyNotice);
+  if (heavyNotice && !state.failed) notice('physics.heavy', heavyNotice);
   const ovBtn = $('btn-overlay');
   const ovOk = !!(state.overlay && state.overlay.available());
   ovBtn.disabled = !ovOk;
@@ -374,50 +351,64 @@ async function useDocument(json, opts = {}) {
   tracker.reset();
   shownOverlay = null;
   quiet = 0; received = 0;
-  renderAll();
+  renderDocument();
   setupInput();
-  if (!state.renderer || !state.world) setView('2d', false);
-  invalidate();
+  $('viewer').classList.remove('empty');
+  setView(state.view, false);
+}
+
+/** Nothing is shown: a document that failed to load must not leave the last object under its name. */
+function clearDocument() {
+  docGen++;
+  setPlaying(false);
+  state.input?.destroy(); state.input = null;
+  if (state.world && typeof state.world.dispose === 'function') state.world.dispose();
+  Object.assign(state, { world: null, json: null, controls: null, diagram: null, overlay: null, grabbing: null, holdingLeaf: false });
+  for (const id of ['controls', 'diagram', 'steps']) $(id).replaceChildren();
+  for (const id of ['st-fps', 'st-strain', 'st-contacts']) $(id).textContent = '';
+  $('steps-card').hidden = $('btn-overlay').disabled = $('btn-physics').disabled = true;
+  $('viewer').classList.add('empty');
+  renderAll();
+  setView(state.view, false);
 }
 
 async function selectItem(slug, rawParams, rawMode) {
   const item = state.catalog.items.find((it) => it.slug === slug) || state.catalog.items[0];
   if (!item) return;
-  state.item = item;
-  if (state.catalog.source === 'api' && !item.detailsLoaded) {
-    try {
-      const details = await fetchObject(item.slug);
-      item.parameters = details.parameters;
-      if (details.modes.length) item.modes = details.modes;
-      item.exports = details.exports;
-      item.detailsLoaded = true;
-    } catch (e) {
-      fail('error.document', e);
-    }
-  }
-  const modes = item.modes || [];
-  state.mode = modes.some((m) => m.id === rawMode) ? rawMode : modes.length ? modes[0].id : null;
-  state.params = coerceParams(activeParams(), rawParams || {});
-  renderAll();
-  const current = latestDocument.begin();
+  const current = latestDocument.begin();   // a later pick or parameter change wins over this one
+  // Until the details are here, the panels, share link and exports belong to the object on screen.
+  const adopt = () => {
+    const modes = item.modes || [];
+    state.item = item;
+    state.mode = modes.some((m) => m.id === rawMode) ? rawMode : modes.length ? modes[0].id : null;
+    state.params = coerceParams(activeParams(), rawParams || {});
+  };
+  notice(); status(); busy(true);
   try {
-    const custom = hasParams(rawParams) ? state.params : null;
-    const json = await fetchDocument(item, state.catalog.source, custom, state.mode);
+    if (state.catalog.source === 'api' && !item.detailsLoaded) {
+      const { parameters, modes, exports, description } = await fetchObject(item.slug);
+      Object.assign(item, { parameters, exports, description, detailsLoaded: true }, modes.length ? { modes } : {});
+    }
+    if (!current()) return;
+    adopt(); renderAll();
+    const json = await fetchDocument(item, state.catalog.source, hasParams(rawParams) ? state.params : null, state.mode);
     if (!current()) return;   // the visitor picked another object or changed a parameter meanwhile
     await useDocument(json);
   } catch (e) {
-    if (current()) fail('error.document', e);
+    if (!current()) return;
+    adopt(); clearDocument();
+    fail('error.document', e, () => selectItem(slug, rawParams, rawMode));
   }
-  updateShare();
+  if (current()) { busy(false); updateShare(); }
 }
 
 // ---------- view, input, loop ----------
 function setView(view, share = true) {
   const canUse3d = !!state.renderer && !!state.world;
-  state.view = view === '3d' && canUse3d ? '3d' : '2d';
+  state.view = view === '3d' && (canUse3d || !state.json) ? '3d' : '2d';   // nothing loaded: keep the choice
   $('view-3d').setAttribute('aria-pressed', String(state.view === '3d'));
   $('view-2d').setAttribute('aria-pressed', String(state.view === '2d'));
-  $('view-3d').disabled = !canUse3d;
+  $('view-3d').disabled = !canUse3d; $('view-2d').disabled = !state.json;
   if (state.renderer) state.renderer.canvas.hidden = state.view !== '3d';
   $('diagram').hidden = state.view !== '2d';
   if (share) updateShare();
@@ -427,7 +418,7 @@ function setView(view, share = true) {
 function setupInput() {
   state.input = attachViewerInput(state, {
     wake, invalidate, onControl, stopPlayback: () => setPlaying(false),
-    onUnavailable: () => status(i18n.t('status.grabStub')),
+    onUnavailable: () => status('status.grabStub', undefined, true),
   });
 }
 
@@ -488,12 +479,12 @@ function frame(now) {
     const r = world.render();
     changed = tracker.changed(r);
     if (state.view === '3d' && state.renderer && (changed || redraw)) {
-      if (changed || !shownOverlay) shownOverlay = state.overlay ? state.overlay.build() : null;
+      if (overlayStale(shownOverlay, changed)) shownOverlay = state.overlay ? state.overlay.build() : null;
       let ov = null;
       if (shownOverlay) { ovView.positions = shownOverlay.positions; ovView.colors = shownOverlay.colors; ovView.faint = !state.overlayOn; ov = ovView; }
       const bounds = state.renderer.draw(r, ov, changed);
       redraw = false;
-      if (!state.fitted && bounds) { if (world instanceof BookWorld) fitBookCamera(state.renderer, world.book); else state.renderer.camera.fit(bounds.center, bounds.radius); state.fitted = true; redraw = true; }
+      if (!state.fitted && bounds) { if (world instanceof BookWorld) fitBookCamera(state.renderer, world.book); else state.renderer.camera.fit(bounds.center, bounds.radius, state.renderer.camera.aspect); state.fitted = true; redraw = true; }
     }
   } catch (e) {
     fail('error.engine', e);
@@ -520,11 +511,28 @@ function frame(now) {
   else { last = 0; acc = 0; if (world instanceof WorkerWorld && !world.pending) world.resetPacing(); }   // pending: its pose kicks
 }
 
+const linkHome = () => $('home-link').setAttribute('href', homeHref(location, i18n.lang));
+
+/** The catalog summaries again in the language just chosen (names already carry every language). */
+async function refreshSummaries() {
+  if (state.catalog?.source !== 'api') return;
+  const lang = i18n.lang;
+  try {
+    const summaries = await fetchSummaries(lang);
+    if (lang !== i18n.lang) return;
+    for (const it of state.catalog.items) it.summary = summaries.get(it.slug) ?? it.summary;
+    renderList();
+  } catch (e) { console.warn(e); }   // the summaries on screen stay, in the previous language
+}
+
 function wireStatic() {
   const sel = $('lang-select');
   sel.value = i18n.lang;
   sel.addEventListener('change', () => i18n.setLang(sel.value));
-  document.addEventListener(LANG_EVENT, () => { sel.value = i18n.lang; renderAll(); setPlaying(state.playing); invalidate(); });
+  document.addEventListener(LANG_EVENT, () => { sel.value = i18n.lang; linkHome(); messages.relabel(); renderAll(); setPlaying(state.playing); updateShare(); invalidate(); refreshSummaries(); });
+  linkHome();
+  stickColumn($('viewer-col'), document.querySelector('.statusbar'));
+  $('catalog-search').addEventListener('input', filterCatalog);
   $('view-3d').addEventListener('click', () => setView('3d'));
   $('view-2d').addEventListener('click', () => setView('2d'));
   $('btn-play').addEventListener('click', () => setPlaying(!state.playing));
@@ -542,8 +550,8 @@ function wireStatic() {
   });
   $('btn-copy').addEventListener('click', async () => {
     const input = $('share-url');
-    try { await navigator.clipboard.writeText(input.value); status(i18n.t('share.copied')); }
-    catch { input.select(); status(i18n.t('share.copyFailed')); }
+    try { await navigator.clipboard.writeText(input.value); status('share.copied', undefined, true); }
+    catch { input.select(); status('share.copyFailed', undefined, true); }
   });
   const scheme = globalThis.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   if (scheme) scheme.addEventListener('change', () => { if (state.renderer) { state.renderer.refreshTheme(); invalidate(); } });
@@ -565,21 +573,25 @@ async function init() {
   state.renderer = createRenderer(canvas, { prefer: rendererOverride(state.share.renderer), onWarn: (m) => console.warn(m), onInvalidate: invalidate });
   const rd = state.renderer;   // the observer hands the size over: drawing never forces a layout
   if (rd && typeof ResizeObserver === 'function') new ResizeObserver((es) => { state.input?.cancel?.(); if (state.world instanceof BookWorld) state.fitted = false; rd.resize(es[0].contentRect.width, es[0].contentRect.height); invalidate(); }).observe(rd.canvas);
-  if (!state.renderer) notice(i18n.t('viewer.none'));
-  else if (state.renderer.kind === 'canvas2d' && rendererOverride(state.share.renderer) !== 'canvas2d') notice(i18n.t('viewer.canvas2d'));
-  const noticeText = $('viewer-notice').textContent;
+  if (!state.renderer) notice('viewer.none');
+  else if (state.renderer.kind === 'canvas2d' && rendererOverride(state.share.renderer) !== 'canvas2d') notice('viewer.canvas2d');
+  const early = messages.noticed;
   renderStatusStatic();
   state.view = state.share.view;
+  const { lang } = i18n;
   try {
-    state.catalog = await loadCatalog(location.href);
+    state.catalog = await loadCatalog(location.href, lang);
+    if (lang !== i18n.lang) refreshSummaries();   // changed while the catalog was on its way
   } catch (e) {
     $('catalog-source').textContent = i18n.t('catalog.error');
-    fail('error.document', e);
+    busy(false); clearDocument();
+    fail('error.document', e, () => location.reload());
     return;
   }
   await selectItem(state.share.slug || state.catalog.items[0]?.slug, state.share.params, state.share.mode);
-  if (!$('viewer-notice').textContent && noticeText) notice(noticeText);
-  setView(state.share.view, false);
+  if (!messages.noticed && early) notice(early.key);
+  const { slug } = state.share;
+  if (!messages.noticed && slug && !state.catalog.items.some((it) => it.slug === slug)) notice('share.missing', { slug: slug.slice(0, 60) });
   kick();
 }
 

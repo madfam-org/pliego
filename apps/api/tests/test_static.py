@@ -258,3 +258,31 @@ def test_docs_do_not_link_the_api_host_at_api_v1(client):
     for name in ("llms.txt", "llms-full.txt", "README.md", "docs/HONEST_STATUS.md"):
         hits = dead.findall((REPO / name).read_text(encoding="utf-8"))
         assert hits == [], f"{name} links the API host at /api/v1/ (404): use https://pliego-api.madfam.io/"
+
+
+def test_unknown_page_gets_the_site_404(make_app, tree):
+    """Landing and app hosts answer with apps/web/404.html; the API host and /api/ do not."""
+    page = tree / "apps" / "web" / "404.html"
+    page.write_text('<link rel="stylesheet" href="/assets/site.css"><h1>Lost</h1>', encoding="utf-8")
+    c = make_app().test_client()
+    for host in (LANDING, APP):
+        resp = c.get("/deep/nowhere", base_url=host)
+        assert resp.status_code == 404
+        assert resp.mimetype == "text/html"
+        assert "<h1>Lost</h1>" in resp.get_data(as_text=True)
+        assert re.search(r'href="/assets/site\.css\?v=[0-9a-f]{10}"', resp.get_data(as_text=True))
+    assert "Lost" not in c.get("/deep/nowhere", base_url=API).get_data(as_text=True)
+    assert c.get("/api/v1/nowhere", base_url=LANDING).mimetype == "application/json"
+    page.unlink()
+    assert c.get("/deep/nowhere", base_url=LANDING).status_code == 404  # still a 404 without it
+
+
+def test_the_local_archive_companion_is_not_served(make_app, tree):
+    """The image copies all of apps/web; the companion pilot in it is a local preview only."""
+    folder = tree / "apps" / "web" / "companion"
+    folder.mkdir()
+    (folder / "index.html").write_text("<h1>Companion</h1>", encoding="utf-8")
+    c = make_app().test_client()
+    for host in (LANDING, APP):
+        for path in ("/companion", "/companion/", "/companion/index.html"):
+            assert c.get(path, base_url=host).status_code == 404

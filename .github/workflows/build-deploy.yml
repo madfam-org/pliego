@@ -1,15 +1,19 @@
 name: Build & Deploy
 
 # Caller for Enclii's shared reusable workflow (one service: pliego): buildx, push to GHCR as :${SHA}, keyless
-# cosign sign and verify, then the kustomize digest pin committed to main, which the GitOps sync picks up, and
-# the lifecycle callback that registers the Enclii Release.
+# cosign sign and verify, then the kustomize digest pin.
+#
+# A RUN DOES NOT DEPLOY BY ITSELF. `main` requires status checks, so the pin cannot be pushed to it (GH006 on run
+# 51237989984, 2026-12-22). With `pin_mode: pull-request` it goes to its own `ci/pin-…` branch and the run summary
+# links the pull request to open; merging that one deploys, through the GitOps sync. The lifecycle callback is held
+# back until the merge and needs a push trigger to be sent, which this dispatch-only workflow does not have.
 #
 # Image name is the contract: image_prefix ghcr.io/madfam-org plus the service name gives ghcr.io/madfam-org/pliego,
 # the exact `images:` entry in infra/k8s/production/kustomization.yaml. Enclii resolves the service from the
 # image's last path segment (pliego, the Service document in enclii.yaml).
 #
-# The ref is a full commit SHA on enclii `main` at or after f574b0e7a4 (enclii#714, which added the
-# `checkout_submodules` input this caller needs; enclii#671 before it pinned every action inside
+# The ref is a full commit SHA on enclii `main` at or after enclii#1147, which added the `pin_mode` input this
+# caller needs (enclii#714 before it added `checkout_submodules`; enclii#671 pinned every action inside
 # build-publish.yml by SHA, so this repository's `sha_pinning_required` policy accepts the call). No release tag
 # has been cut since, so a main SHA is pinned; the reusable workflow's pin job accepts a SHA caller's signer
 # identity when the SHA is on enclii main. To bump: read the diff of
@@ -63,12 +67,14 @@ jobs:
 
   build-publish:
     needs: preflight
-    uses: madfam-org/enclii/.github/workflows/build-publish.yml@613db4e77a0a9eae0a10a6d95980680e0c891a7f # enclii main 2026-10-10 (enclii#714: checkout_submodules)
+    uses: madfam-org/enclii/.github/workflows/build-publish.yml@44f96b6132c975611091836c6881e69f9cdcaa6f # enclii main 2026-12-23 (enclii#1151: whole link in the guard's warning)
     with:
       image_prefix: ghcr.io/madfam-org
       # projects/ (the commons) is a git submodule the image copies; populate it in the build job's checkout.
       checkout_submodules: "true"
       kustomization_path: infra/k8s/production
+      # `main` requires status checks: propose the digest pin in a pull request instead of pushing it.
+      pin_mode: pull-request
       # Public repository: GitHub-hosted builders only (the default routes to the self-hosted pool).
       build_runner: ubuntu-24.04
       # `paths` are directories (prefix match) plus exact files, and mirror the root Dockerfile's COPY sources
@@ -84,13 +90,14 @@ jobs:
     #       for the base image; soft-fails when absent.
     #   ENCLII_CALLBACK_TOKEN  passed. A REPOSITORY secret the operator sets at onboarding. Without it the step
     #       warns and skips, no Enclii Release is registered, and the service stays at zero replicas.
-    #   GHCR_PAT, ENCLII_COMMIT_TOKEN, ENCLII_DEPLOY_TOKEN, ENCLII_API_URL, NPM_MADFAM_TOKEN  not passed (github.token
-    #       covers GHCR and the pin commit; the image installs nothing from a private registry).
+    #   GHCR_PAT, ENCLII_COMMIT_TOKEN, ENCLII_DEPLOY_TOKEN, ENCLII_API_URL, NPM_MADFAM_TOKEN,
+    #   NEXT_SERVER_ACTIONS_ENCRYPTION_KEY  not passed (github.token covers GHCR and the pin branch; the image installs
+    #       nothing from a private registry and is not a Next.js app).
     secrets:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
       ENCLII_CALLBACK_TOKEN: ${{ secrets.ENCLII_CALLBACK_TOKEN }}
-    # `contents: write` for the digest-pin commit to main, `packages: write` to push to GHCR, `id-token: write` for
+    # `contents: write` for the digest-pin branch, `packages: write` to push to GHCR, `id-token: write` for
     # keyless cosign signing and for the pin job to read its own job_workflow_ref claim.
     permissions:
       contents: write

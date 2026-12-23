@@ -42,11 +42,6 @@
     --viewer-sky: #ece4d6;
     --viewer-ground: #9a8f7e;
   }
-  .diagram .line-outline { stroke: #e9e0d0; }
-  .diagram .line-valley { stroke: #8db8ef; }
-  .diagram .line-mountain { stroke: #f09a78; }
-  .diagram .line-score, .diagram .line-perforation { stroke: #cbbca5; }
-  .diagram .line-cut { stroke: #ff7b6e; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -76,19 +71,25 @@ html.i18n-pending body { visibility: hidden; }
 .topbar-end { margin-left: auto; }
 .lang { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--ink-2); }
 
-select, input[type="text"] {
+select, input[type="text"], input[type="search"] {
   font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-height: 32px;
 }
-input[type="text"] { width: 100%; font-size: 0.8rem; }
+input[type="text"], input[type="search"] { width: 100%; }
+input[type="text"] { font-size: 0.8rem; }
 
 /* ---------- layout ---------- */
 .studio { display: grid; grid-template-columns: minmax(220px, 280px) 1fr minmax(240px, 300px); gap: 14px; padding: 14px; min-height: 0; }
 .panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
+.card:has(> #controls:empty) { display: none; }   /* no document, no controls */
 .card h2 { margin: 0 0 8px; font: 600 1rem var(--serif); letter-spacing: 0.01em; }
 .note { margin: 0 0 8px; color: var(--ink-2); font-size: 0.85rem; }
+.note:empty { display: none; }
 .note.warn { color: var(--warn); margin-top: 4px; }
 
+.catalog-search { margin-bottom: 6px; }
+.catalog-count { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.catalog-item:focus-visible { outline-offset: -3px; }
 .catalog { list-style: none; margin: 0; padding: 0 4px 0 0; display: grid; gap: 6px; position: relative; max-height: min(52vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
 .catalog-item { width: 100%; text-align: left; display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
 .catalog-item:hover { background: var(--paper-2); }
@@ -100,10 +101,13 @@ input[type="text"] { width: 100%; font-size: 0.8rem; }
 .catalog-thumb { grid-row: 1 / span 2; width: 56px; height: 56px; object-fit: contain; background: #ffffff; border: 1px solid var(--line); border-radius: 6px; }
 
 .fields { display: grid; gap: 12px; }
-.field { display: grid; gap: 4px; }
+#mode-field { margin-bottom: 12px; }
+.card > .field + .chip { margin-top: 10px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }   /* a long option never widens the card */
+.field select { text-overflow: ellipsis; }
 .field > label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem; }
 .field-check { grid-template-columns: auto 1fr; align-items: center; }
-.value { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 0.85rem; }
+.value { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 0.85rem; }
 .step-caption { margin: 2px 0 0; font: italic 0.92rem var(--serif); color: var(--ink); min-height: 1.3em; }
 input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 24px; }
 input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; }
@@ -116,7 +120,9 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .segmented button { font: inherit; font-size: 0.88rem; padding: 6px 12px; border: 0; background: var(--card); color: var(--ink); cursor: pointer; min-height: 32px; }
 .segmented button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .segmented button:disabled { opacity: 0.5; cursor: not-allowed; }
-.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--card); border-radius: 6px; font-size: 0.9rem; }
+.notice-slot:has(> [hidden]) { position: absolute; }   /* an empty live region takes no room */
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--accent); background: var(--card); border-radius: 6px; font-size: 0.9rem; }
+.notice > span { flex: 1 1 24ch; overflow-wrap: anywhere; }
 /* The viewer needs a DEFINITE height: a canvas sized from its own CSS height grows from its backing
    buffer's aspect ratio in a feedback loop. The canvas fills the viewer absolutely. */
 .viewer { position: relative; flex: none; height: clamp(360px, 62vh, 760px); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--viewer-bg); }
@@ -124,18 +130,22 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .view-canvas:active { cursor: grabbing; }
 .viewer.grab .view-canvas { cursor: crosshair; }
 .view-canvas:focus-visible { outline-offset: -3px; }
+.viewer.empty > .view-canvas, .viewer.empty > .diagram { visibility: hidden; }
+.viewer-busy { position: absolute; left: 12px; top: 12px; margin: 0; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 0.85rem; pointer-events: none; }
+.object-summary { margin: 0; max-width: 60ch; font-size: 0.95rem; text-wrap: pretty; }
 .diagram { position: absolute; inset: 0; overflow: auto; padding: 16px; display: grid; grid-template-rows: 1fr auto; gap: 8px; background: var(--card); }
 .diagram-svg { width: 100%; height: 100%; min-height: 260px; }
 .diagram .line.active { stroke-width: 3; }
 .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--ink-2); }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
-.swatch { width: 40px; height: 10px; }
+.swatch { width: 44px; height: 14px; border-radius: 4px; background: #fbf8f2; }   /* the paper the diagram is drawn on, in both themes */
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .toolbar-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
 .icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
 .icon-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .icon-btn .ic-pause { display: none; }
 .icon-btn[aria-pressed="true"] .ic-play { display: none; }
 .icon-btn[aria-pressed="true"] .ic-pause { display: inline; }
@@ -163,8 +173,26 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .statusbar { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 16px; border-top: 1px solid var(--line); background: var(--paper-2); color: var(--ink-2); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .st-msg { color: var(--ink); }
 .st-end { margin-left: auto; }
+.statusbar a { display: inline-flex; align-items: center; min-height: 24px; color: inherit; }
 
 /* ---------- responsive ---------- */
+/* Wide enough for columns: the paper stays in view while its parameters and steps change, and the
+   status bar (where copies, exports and regeneration report) stays on screen. */
+@media (min-width: 761px) {
+  html { scroll-padding-bottom: 56px; }
+  .viewer-col { position: sticky; top: 14px; align-self: start; }
+  .statusbar { position: sticky; bottom: 0; z-index: 4; }
+}
+/* Touch: every control a finger presses is at least 44 px tall. */
+@media (pointer: coarse) {
+  .chip, .segmented button, .step, select, input[type="text"], input[type="search"] { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  input[type="range"] { min-height: 44px; }
+  .field-check { min-height: 44px; }
+  .field-check input { width: 24px; height: 24px; }
+  .brand { min-height: 44px; }
+  .statusbar a { min-height: 44px; }
+}
 @media (max-width: 1080px) {
   .studio { grid-template-columns: minmax(200px, 260px) 1fr; }
   .panel-right { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -177,6 +205,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
   .catalog { max-height: 45vh; }
   .topbar { flex-wrap: wrap; }
   .st-end { margin-left: 0; }
+  .st-msg:not(:empty) { position: fixed; left: 16px; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); font-size: 0.9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

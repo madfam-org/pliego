@@ -30,6 +30,9 @@ Read first: [`docs/strategy/architecture.md`](docs/strategy/architecture.md) →
 speaks) → [`docs/strategy/kernel.md`](docs/strategy/kernel.md) /
 [`docs/strategy/engine.md`](docs/strategy/engine.md).
 
+Interface work (`apps/web`): [`DESIGN.md`](DESIGN.md) is the visual system as shipped, and
+[`PRODUCT.md`](PRODUCT.md) is a draft the owner has not read yet.
+
 ## Required operating doctrine
 
 - Production operations are **Enclii-first** (web, API or CLI). This public repository carries no
@@ -67,6 +70,7 @@ never run git in another lane's clone.
 python3 -m pytest packages/kernel/tests -q          # kernel
 node --test packages/engine/test/*.test.js                    # engine (Node ≥ 20, no install step)
 node --test apps/web/test/*.test.mjs                           # web (static studio, no install step)
+(cd scripts/mcp-server && corepack pnpm install --ignore-workspace --frozen-lockfile && node --test)  # local MCP catalogue reader
 python3 -m pytest apps/api/tests -q                  # api (once apps/api exists)
 python3 -m pliego.stock --check materials            # stock cards: derived physics is up to date
 python3 scripts/qa/verify_commons_pin.py             # projects/ is a populated, pinned commons
@@ -86,7 +90,8 @@ GitHub-hosted `ubuntu-24.04` only (fork PRs must never reach self-hosted runners
 comment, no `secrets: inherit`. A lane whose code does not exist yet prints `skip: <reason>` and
 exits 0 — that line is the read-proof, never a silent pass. Jobs: `agent-docs`, `quality-gates`
 (byte gate + file-size gate 600/800 against `scripts/size-limit-baseline.json`), `guards` (the
-`scripts/qa` tests and lanes), `kernel`, `engine`, `web`, `api`, `stocks` (derive drift, then the sheet-behaviour drift gate and
+`scripts/qa` tests and lanes), `kernel`, `engine`, `web`, `mcp`
+(the local catalogue reader in `scripts/mcp-server`), `api`, `stocks` (derive drift, then the sheet-behaviour drift gate and
 the hardware snapshot check against the keystone at `SPEC_PIN`), `secrets` (gitleaks over
 the full history). `codeql.yml` scans Python and JavaScript. Any job that reads `projects/` runs
 `verify_commons_pin.py --require` first.
@@ -109,6 +114,8 @@ its 50-minute budget (the summary then says INCOMPLETE and how many documents fi
 
 `build-deploy.yml` is **dispatch-only** until the project is onboarded to Enclii; it calls Enclii's
 reusable `build-publish.yml` pinned to a full commit SHA on Enclii `main`, with named secrets only.
+A green run has not deployed: it proposes the digest pin on a branch, and merging that pull request
+deploys ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), "Build and pin").
 
 ## Runtime contract
 

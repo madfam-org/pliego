@@ -221,6 +221,28 @@ def test_validator_rejects_bad_cards():
     assert any(i["kind"] == "slug" for i in stock.validate(_card("kami"), "tant"))
 
 
+def test_fabrication_reads_the_block_by_slug_or_card_and_returns_a_copy():
+    card = _card("cardstock-250")
+    by_slug = stock.fabrication("cardstock-250", MATERIALS)
+    assert by_slug == card["fabrication"] == stock.fabrication(card)
+    assert isinstance(by_slug["min_feature_mm"], (int, float)) and by_slug["min_feature_mm"] > 0
+    by_slug["min_feature_mm"] = 0
+    by_slug["perforation"]["cut_mm"] = 0
+    assert stock.fabrication("cardstock-250", MATERIALS) == card["fabrication"]
+    held = stock.fabrication(card)
+    held["glue"].append("changed")
+    assert "changed" not in card["fabrication"]["glue"]
+
+
+def test_fabrication_covers_every_committed_card_and_fails_closed():
+    for slug in stock.list_slugs(MATERIALS):
+        assert stock.fabrication(slug, MATERIALS)["min_feature_mm"] > 0, slug
+    with pytest.raises(stock.StockError):
+        stock.fabrication("no-such-stock", MATERIALS)
+    with pytest.raises(stock.StockError):
+        stock.fabrication("../etc", MATERIALS)
+
+
 def test_load_card_fails_closed(tmp_path):
     with pytest.raises(stock.StockError):
         stock.load_card("no-such-stock", MATERIALS)

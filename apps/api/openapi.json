@@ -136,6 +136,21 @@
               "type": "string",
               "maxLength": 200
             }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "es",
+                "fr",
+                "pt"
+              ],
+              "default": "en"
+            },
+            "description": "Language of each `summary` (English when a manifest lacks it). `name` always carries every language."
           }
         ],
         "responses": {

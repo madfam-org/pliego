@@ -87,7 +87,9 @@ def install(app: Flask, settings: Settings, hosts: HostRouter) -> None:
         if kind != "landing" or is_working_path(request.path):
             resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         # Deploy-safe caching: every response revalidates (ETags keep that a cheap 304); a route
-        # that set its own policy keeps it.
-        resp.headers.setdefault("Cache-Control", "no-cache")
+        # that set its own policy keeps it. Pages also carry no-transform, which asks the edge to pass
+        # them as built: it was adding its analytics script, which the policy above blocks.
+        html = resp.mimetype == "text/html"
+        resp.headers.setdefault("Cache-Control", "no-cache, no-transform" if html else "no-cache")
         return resp
 

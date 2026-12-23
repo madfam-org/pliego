@@ -67,7 +67,7 @@ jobs:
 
   build-publish:
     needs: preflight
-    uses: madfam-org/enclii/.github/workflows/build-publish.yml@175a184fdf9746cbf3ced01d2f734f6b5064ee53 # enclii main 2026-12-22 (enclii#1147: pin_mode)
+    uses: madfam-org/enclii/.github/workflows/build-publish.yml@44f96b6132c975611091836c6881e69f9cdcaa6f # enclii main 2026-12-23 (enclii#1151: whole link in the guard's warning)
     with:
       image_prefix: ghcr.io/madfam-org
       # projects/ (the commons) is a git submodule the image copies; populate it in the build job's checkout.

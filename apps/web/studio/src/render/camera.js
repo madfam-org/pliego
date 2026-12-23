@@ -49,11 +49,15 @@ export class OrbitCamera {
     this.target = vec3.add(this.target, d);
   }
 
-  /** Frame a bounding sphere and remember it as home. */
-  fit(center, radius) {
+  /**
+   * Frame a bounding sphere and remember it as home. In a portrait view the horizontal field is the
+   * narrow one, so the distance follows whichever half-angle is smaller.
+   */
+  fit(center, radius, aspect = 1) {
     this.target = [center[0], center[1], center[2]];
     const r = Math.max(radius, 10);
-    this.distance = clamp(r / Math.sin(this.fovy / 2) * 1.15, this.minDistance, this.maxDistance);
+    const half = Math.min(this.fovy / 2, Math.atan(Math.tan(this.fovy / 2) * (aspect > 0 ? aspect : 1)));
+    this.distance = clamp(r / Math.sin(half) * 1.15, this.minDistance, this.maxDistance);
     this.minDistance = r * 0.15;
     this.maxDistance = Math.max(r * 30, 500);
     this.home = { target: [...this.target], yaw: this.yaw, pitch: this.pitch, distance: this.distance };

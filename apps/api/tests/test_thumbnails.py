@@ -4,8 +4,10 @@ same-origin route and the catalog record."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 
+import pytest
 from conftest import APP, FIXTURES, needs_kernel
 
 from apps.api import thumbnails
@@ -111,3 +113,14 @@ def test_catalog_record_and_health_carry_the_thumbnail(make_app, tree):
     item = client.get("/api/v1/catalog", base_url=APP).get_json()["items"][0]
     assert item["thumbnail"] == "/projects/valley-fold.svg"
     assert client.get("/health").get_json()["thumbnails"] == 1
+
+
+def test_preview_strokes_are_legible_at_the_size_shown():
+    """A 187 mm sheet at 56 CSS px drew 0.3 mm creases 0.09 px wide: a preview of nothing."""
+    svg = '<svg viewBox="0 0 187 140"><path stroke-width="0.3" stroke-dasharray="3 1.5"/>' \
+          '<path stroke-width="9"/></svg>'
+    widths = [float(w) for w in re.findall(r'stroke-width="([^"]+)"', thumbnails.legible_strokes(svg))]
+    assert widths[0] * thumbnails.THUMB_CSS_PX / 187 == pytest.approx(0.8, abs=0.01)
+    assert widths[1] == 9  # already wider: left alone
+    assert 'stroke-dasharray="3 1.5"' in thumbnails.legible_strokes(svg)
+    assert thumbnails.legible_strokes("<svg/>") == "<svg/>"

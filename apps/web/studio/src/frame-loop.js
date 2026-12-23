@@ -116,3 +116,13 @@ export function keepRunning(s) {
   if (s.pending) return false;
   return s.quietFrames < quietLimit(s.engine);
 }
+
+/**
+ * Whether the crease overlay must be built again before a draw: the pose moved, none was built yet,
+ * or its buffer is empty. A Worker engine takes the line buffer back with each new pose, moved or
+ * not, and a buffer handed back has length 0: drawing it showed no creases once the paper was at rest.
+ * @param {{positions: ArrayLike<number>} | null} shown @param {boolean} changed
+ */
+export function overlayStale(shown, changed) {
+  return changed || !shown || !shown.positions.length;
+}

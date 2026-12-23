@@ -6,6 +6,8 @@
   <title>Pliego Studio</title>
   <meta name="description" content="Pliego Studio: view, fold and simulate sheet hyperobjects — origami, kirigami, pop-ups and page turns with real paper physics.">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#efe7d8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#24201b" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://pliego-app.madfam.io/studio/">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="studio.css">
@@ -15,7 +17,7 @@
 <body>
   <a class="skip" href="#viewer" data-i18n="nav.skip">Skip to the viewer</a>
   <header class="topbar">
-    <a class="brand" href="../" data-i18n-attr="title:nav.home">
+    <a class="brand" id="home-link" href="../" data-i18n-attr="title:nav.home">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="mark-a" d="M4 6 16 10v18L4 24Z"/><path class="mark-b" d="M28 6 16 10v18l12-4Z"/></svg>
       <span data-i18n="app.title">Pliego Studio</span>
     </a>
@@ -34,11 +36,17 @@
   </header>
 
   <main class="studio">
-    <aside class="panel panel-left">
+    <aside class="panel panel-left" data-i18n-attr="aria-label:panel.left" aria-label="Catalog and parameters">
       <section class="card" aria-labelledby="catalog-h">
         <h2 id="catalog-h" data-i18n="catalog.heading">Catalog</h2>
         <p class="note" id="catalog-source"></p>
-        <ul class="catalog" id="catalog-list"></ul>
+        <div class="field catalog-search">
+          <label for="catalog-search" data-i18n="catalog.search">Find an object</label>
+          <input id="catalog-search" type="search" autocomplete="off" spellcheck="false">
+        </div>
+        <p class="note catalog-count" id="catalog-count" role="status"></p>
+        <ul class="catalog" id="catalog-list" aria-labelledby="catalog-h"></ul>
+        <p class="note" id="catalog-none" data-i18n="catalog.none" hidden>No object matches. Try another word or clear the search.</p>
       </section>
       <section class="card" aria-labelledby="params-h">
         <h2 id="params-h" data-i18n="params.heading">Parameters</h2>
@@ -48,7 +56,7 @@
       </section>
     </aside>
 
-    <section class="viewer-col" aria-labelledby="object-title">
+    <section class="viewer-col" id="viewer-col" aria-labelledby="object-title">
       <div class="viewer-head">
         <h1 id="object-title" data-i18n="loading">Loading…</h1>
         <div class="segmented" role="group" data-i18n-attr="aria-label:view.group">
@@ -56,10 +64,16 @@
           <button type="button" id="view-2d" aria-pressed="false" data-i18n="view.2d">Crease pattern</button>
         </div>
       </div>
-      <p class="notice" id="viewer-notice" hidden></p>
+      <div class="notice-slot" role="status">
+        <div class="notice" id="viewer-notice" hidden>
+          <span id="notice-text"></span>
+          <button type="button" class="chip" id="btn-retry" data-i18n="notice.retry" hidden>Try again</button>
+        </div>
+      </div>
       <div class="viewer" id="viewer">
         <canvas id="view-canvas" class="view-canvas" tabindex="0" role="img" data-i18n-attr="aria-label:viewer.label"></canvas>
         <div id="diagram" class="diagram" hidden></div>
+        <p class="viewer-busy" id="viewer-busy" data-i18n="loading">Loading…</p>
       </div>
       <div class="toolbar">
         <div class="toolbar-group" id="transport">
@@ -77,9 +91,10 @@
       </div>
       <p class="hint" id="input-hint" data-i18n="tool.hint">Drag to orbit · right-drag to pan · wheel or pinch to zoom · Shift-drag to grab the paper</p>
       <p class="hint" id="reading-position" role="status" aria-live="polite" hidden></p>
+      <p class="object-summary" id="object-summary"></p>
     </section>
 
-    <aside class="panel panel-right">
+    <aside class="panel panel-right" data-i18n-attr="aria-label:panel.right" aria-label="Controls, export and share">
       <section class="card" aria-labelledby="controls-h">
         <h2 id="controls-h" data-i18n="controls.heading">Controls</h2>
         <div id="controls" class="fields"></div>
@@ -112,6 +127,7 @@
     <span id="st-contacts"></span>
     <span class="st-msg" id="st-msg" role="status" aria-live="polite"></span>
     <span class="st-end" data-i18n="footer.status">Pliego is incubating — in development, not yet a product.</span>
+    <a href="https://github.com/madfam-org/pliego" data-i18n="footer.source">Source code</a>
   </footer>
 </body>
 </html>

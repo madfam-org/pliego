@@ -2,8 +2,8 @@
 // The 2-D crease-pattern diagram (SVG) and the 3-D crease overlay segments.
 // Line conventions: mountain dash-dot, valley dashed, cuts solid, scores dotted, perforations
 // short dashes, outline solid ink; `J` join edges are never drawn. Styling is carried by SVG
-// presentation attributes (CSP-safe, and the exported file is self-contained); the page
-// stylesheet may override colours for dark mode through the `line-*` classes.
+// presentation attributes (CSP-safe, and the exported file is self-contained). The sheets are always
+// drawn as light paper, in both themes, so the line colours need no dark variant.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -56,6 +56,18 @@ export function layoutBounds(json) {
 }
 
 /**
+ * A sheet's colour as a tint of paper: enough to tell the sheets apart, light enough that every
+ * line keeps its contrast on it (a crease pattern is read by its lines, not by its stock).
+ * @param {string} color `#rrggbb`; anything else is drawn as plain paper
+ */
+export function sheetTint(color) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color || '');
+  if (!m) return '#fbf8f2';
+  const paper = [0xfb, 0xf8, 0xf2];
+  return `#${paper.map((p, i) => Math.round(p + (parseInt(m[i + 1], 16) - p) * 0.16).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
  * Build the SVG diagram. Layout is y-up; SVG is y-down, so y is mirrored.
  * @param {any} json sheet document
  * @param {{title: string, sheetFill?: (i: number) => string}} opts
@@ -72,11 +84,11 @@ export function buildDiagram(json, opts) {
   title.textContent = opts.title;
   svg.appendChild(title);
   const V = json.vertices_coords;
-  // Sheets: faces filled with the sheet's front colour.
+  // Sheets: faces filled with a tint of the sheet's front colour.
   const faces = el('g', { class: 'faces' });
   json.faces_vertices.forEach((f, i) => {
     const s = json['pliego:faces_sheet'][i];
-    const fill = (opts.sheetFill && opts.sheetFill(s)) || json['pliego:sheets'][s]?.front?.color || '#f4efe6';
+    const fill = (opts.sheetFill && opts.sheetFill(s)) || sheetTint(json['pliego:sheets'][s]?.front?.color);
     faces.appendChild(el('polygon', { points: f.map((v) => `${V[v][0]},${-V[v][1]}`).join(' '), fill, stroke: 'none', class: 'face' }));
   });
   svg.appendChild(faces);
@@ -121,6 +133,27 @@ export function legendKinds(json) {
   const seen = new Set();
   json.edges_vertices.forEach((_, e) => { const k = lineKind(json.edges_assignment[e], json['pliego:edges_treatment'][e]); if (k && k !== 'flat') seen.add(k); });
   return ['outline', 'mountain', 'valley', 'cut', 'score', 'perforation'].filter((k) => seen.has(k));
+}
+
+/**
+ * The legend under the diagram: one drawn sample and its name per line type in the document.
+ * @param {any} json @param {{t: (key: string) => string}} i18n
+ */
+export function buildLegend(json, i18n) {
+  const legend = document.createElement('ul');
+  legend.className = 'legend';
+  legend.setAttribute('aria-label', i18n.t('diagram.legend'));
+  for (const kind of legendKinds(json)) {
+    const st = LINE_STYLE[kind];
+    const sample = el('svg', { viewBox: '0 0 40 12', 'aria-hidden': 'true', class: 'swatch' });
+    sample.append(el('line', { x1: 3, y1: 6, x2: 37, y2: 6, stroke: st.stroke, 'stroke-width': 2, 'stroke-dasharray': st.dash, 'stroke-linecap': 'round' }));
+    const name = document.createElement('span');
+    name.textContent = i18n.t(`diagram.${kind}`);
+    const li = document.createElement('li');
+    li.append(sample, name);
+    legend.append(li);
+  }
+  return legend;
 }
 
 /**

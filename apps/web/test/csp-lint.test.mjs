@@ -2,7 +2,8 @@
 //   script-src 'self'; style-src 'self'; default-src 'none' (plus img/connect 'self')
 // HTML: no inline <script> bodies (JSON-LD data blocks are not executed and are allowed), no on*
 // handler attributes, no style= attributes, no <style> elements, no javascript: URLs, no external
-// src/href except the documented SEO links (rel=canonical, rel=alternate).
+// src/href except the documented SEO links (rel=canonical, rel=alternate) and <a> links to this
+// repository (AGPL-3.0 §13: the running site offers its source).
 // JS: no eval / new Function / string timers / document.write / innerHTML / style attributes.
 // Also checks the dev server sends the strict CSP and refuses traversal and dot-paths.
 
@@ -61,7 +62,9 @@ test('HTML is CSP-clean', () => {
       for (const a of tag.matchAll(/\s(src|href)=["']([^"']+)["']/gi)) {
         if (!/^(https?:)?\/\//i.test(a[2])) continue;
         const seoLink = /^<link\b/i.test(tag) && /\srel=["'](canonical|alternate)["']/i.test(tag);
-        if (!seoLink) problems.push(`${rel}: external ${a[1]}=${a[2]}`);
+        // a plain navigation to the platform's own public repository loads nothing into the page
+        const sourceLink = /^<a\b/i.test(tag) && /^https:\/\/github\.com\/madfam-org\/pliego(\/|$)/.test(a[2]);
+        if (!seoLink && !sourceLink) problems.push(`${rel}: external ${a[1]}=${a[2]}`);
       }
     }
   }

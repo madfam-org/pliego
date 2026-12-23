@@ -30,6 +30,9 @@ Read first: [`docs/strategy/architecture.md`](docs/strategy/architecture.md) →
 speaks) → [`docs/strategy/kernel.md`](docs/strategy/kernel.md) /
 [`docs/strategy/engine.md`](docs/strategy/engine.md).
 
+Interface work (`apps/web`): [`DESIGN.md`](DESIGN.md) is the visual system as shipped, and
+[`PRODUCT.md`](PRODUCT.md) is a draft the owner has not read yet.
+
 ## Required operating doctrine
 
 - Production operations are **Enclii-first** (web, API or CLI). This public repository carries no

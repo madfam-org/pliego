@@ -40,6 +40,16 @@ export function pickInitialLang() {
   return resolveLang({ query, stored: storeGet(LANG_KEY), navigatorLangs });
 }
 
+/** A `?lang=` in the address follows the choice, so a reload or a copied link keeps it. */
+export function syncLangQuery(lang) {
+  try {
+    const u = new URL(globalThis.location.href);
+    if (!u.searchParams.has('lang') || u.searchParams.get('lang') === lang) return;
+    u.searchParams.set('lang', lang);
+    globalThis.history.replaceState(globalThis.history.state, '', u);
+  } catch { /* no location or history */ }
+}
+
 /**
  * @param {Record<string, Record<string, string>>} table
  * @param {'en'|'es'|'fr'|'pt'} [initial]
@@ -86,6 +96,7 @@ export function createI18n(table, initial) {
     if (!isLang(lang)) return;
     state.lang = lang;
     storeSet(LANG_KEY, lang);
+    syncLangQuery(lang);
     const doc = globalThis.document;
     if (doc) {
       doc.documentElement.lang = lang;

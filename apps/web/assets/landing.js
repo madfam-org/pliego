@@ -1,5 +1,5 @@
 // @ts-check
-// Landing behaviour: apply the chosen language and wire the language buttons.
+// Landing and not-found page behaviour: apply the chosen language and wire the language buttons.
 // No analytics, no third-party requests.
 
 import { createI18n, LANG_EVENT } from '../shared/i18n.js';
@@ -11,7 +11,7 @@ function syncButtons() {
   for (const b of document.querySelectorAll('[data-lang-btn]')) {
     b.setAttribute('aria-pressed', String(b.getAttribute('data-lang-btn') === i18n.lang));
   }
-  document.title = i18n.t('meta.title');
+  document.title = i18n.t(document.documentElement.dataset.titleKey || 'meta.title');
 }
 
 function init() {

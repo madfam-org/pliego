@@ -11,7 +11,7 @@
 import { OrbitCamera } from './camera.js';
 import { hexToLinear, DEG } from './math.js';
 import { MAX_SHEETS, PAPER_VS, PAPER_FS, GROUND_VS, GROUND_FS, DEPTH_VS, DEPTH_FS, LINE_VS, LINE_FS } from './shaders.js';
-import { computeBounds, lightViewProj, lightExtent, computeNormals, normalsMissing, readTheme, LIGHT_DIR } from './scene.js';
+import { computeBounds, tableHeight, lightViewProj, lightExtent, computeNormals, normalsMissing, readTheme, LIGHT_DIR } from './scene.js';
 import { artLayerSize, drawLayer, hasPrinted, planSheet } from './printed.js';
 import { outlineEdges } from './edges.js';
 import { backingSize, coarsePointer } from '../frame-loop.js';
@@ -219,7 +219,7 @@ export function createWebGLRenderer(canvas, opts = {}) {
   }
 
   function setGround(bounds) {
-    const R = bounds.radius * 4 + 200, c = bounds.center, y = -0.15;
+    const R = bounds.radius * 4 + 200, c = bounds.center, y = tableHeight(bounds);
     const q = [[-R, -R], [R, -R], [R, R], [-R, -R], [R, R], [-R, R]];
     q.forEach(([x, z], i) => { groundData[i * 3] = c[0] + x; groundData[i * 3 + 1] = y; groundData[i * 3 + 2] = c[2] + z; });
     gl.bindBuffer(gl.ARRAY_BUFFER, groundBuf);

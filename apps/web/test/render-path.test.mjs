@@ -12,7 +12,7 @@ import { createWebGLRenderer } from '../studio/src/render/webgl.js';
 import { MAX_SHEETS } from '../studio/src/render/shaders.js';
 import { hexToLinear } from '../studio/src/render/math.js';
 import { outlineEdges } from '../studio/src/render/edges.js';
-import { backingSize, createChangeTracker, keepRunning, planSteps, DPR_CAP_COARSE, PIXEL_BUDGET_FINE, QUIET_FRAMES_ENGINE } from '../studio/src/frame-loop.js';
+import { backingSize, createChangeTracker, keepRunning, planSteps, playbackTime, DPR_CAP_COARSE, PIXEL_BUDGET_FINE, QUIET_FRAMES_ENGINE } from '../studio/src/frame-loop.js';
 import { createEngineHost, probeStep } from '../studio/src/engine-worker.js';
 import { WorkerWorld, pickRenderMesh } from '../studio/src/world-proxy.js';
 import { createEngineOverlay, highlightStep } from '../studio/src/diagram.js';
@@ -188,6 +188,12 @@ test('change tracking and when the loop sleeps', () => {
   assert.equal(keepRunning({ ...base, quietFrames: 0, pending: true }), false, 'a Worker step in flight kicks the loop when it lands: no polling');
   assert.equal(keepRunning({ ...base, pending: true, redraw: true }), true);
   assert.equal(keepRunning({ ...base, playing: true, hidden: true }), false, 'a hidden tab never asks for frames');
+});
+
+test('playback keeps time with the paper: the engine plays the steps it took, the preview plays real time', () => {
+  assert.equal(playbackTime('stub', 0.16, 0, 1 / 60), 0.16);
+  assert.equal(playbackTime('engine', 0.16, 0, 1 / 60), 0, 'no new pose: the step label waits');
+  assert.equal(playbackTime('engine', 0.16, 3, 1 / 60), 3 / 60, 'a slow frame plays only what the paper folded');
 });
 
 // ---------- the engine in a Worker ----------

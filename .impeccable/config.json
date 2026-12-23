@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "apps/web/404.html",
+          "apps/web/companion/index.html",
+          "apps/web/index.html",
+          "apps/web/studio/index.html"
+        ],
+        "createdAt": "2026-12-23T06:49:04.443Z",
+        "reason": "User confirmed 2026-12-23: the warm background is the deliberate paper colour (#f6f1e7) that DESIGN.md defines"
+      }
+    ]
+  }
+}

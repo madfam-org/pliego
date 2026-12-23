@@ -18,6 +18,7 @@ from pathlib import Path
 QA = Path(__file__).resolve().parents[1]
 REPO = QA.parents[1]
 PROD = "infra/k8s/production"
+GUNICORN = "apps/api/gunicorn.conf.py"
 
 _spec = importlib.util.spec_from_file_location("verify_rollout_safety", QA / "verify_rollout_safety.py")
 rollout = importlib.util.module_from_spec(_spec)
@@ -37,6 +38,8 @@ class RolloutSafetyTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="pliego-qa-rollout-"))
         shutil.copytree(REPO / PROD, self.tmp / PROD)
         shutil.copy(REPO / "enclii.yaml", self.tmp / "enclii.yaml")
+        (self.tmp / GUNICORN).parent.mkdir(parents=True)
+        shutil.copy(REPO / GUNICORN, self.tmp / GUNICORN)
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -58,6 +61,7 @@ class RolloutSafetyTest(unittest.TestCase):
         self.assertIn("deployments=1", out)
         self.assertIn("pdbs=1", out)
         self.assertIn("probes=2", out)
+        self.assertIn("pauses=1", out)
 
     def test_copied_tree_passes(self) -> None:
         code, out = run(self.tmp)
@@ -125,6 +129,33 @@ class RolloutSafetyTest(unittest.TestCase):
     def test_liveness_probe_on_undeclared_port_fails(self) -> None:
         self.edit(f"{PROD}/deployment.yaml", "httpGet: { path: /health, port: http }", "httpGet: { path: /health, port: web }")
         self.assertFails("livenessProbe port 'web' is not a declared port")
+
+    def test_missing_pause_fails(self) -> None:
+        self.edit(f"{PROD}/deployment.yaml", "          lifecycle:\n            preStop:\n              exec:\n"
+                  "                command: ['sleep', '10']\n", "")
+        self.assertFails("preStop pause=0s, need >= 5")
+
+    def test_pause_that_does_not_wait_fails(self) -> None:
+        self.edit(f"{PROD}/deployment.yaml", "command: ['sleep', '10']", "command: ['true']")
+        self.assertFails("preStop pause=0s, need >= 5")
+
+    def test_native_sleep_action_passes(self) -> None:
+        self.edit(f"{PROD}/deployment.yaml", "              exec:\n                command: ['sleep', '10']\n",
+                  "              sleep:\n                seconds: 10\n")
+        code, out = run(self.tmp)
+        self.assertEqual(code, 0, out)
+
+    def test_default_grace_period_is_too_short(self) -> None:
+        self.edit(f"{PROD}/deployment.yaml", "      terminationGracePeriodSeconds: 45\n", "")
+        self.assertFails("terminationGracePeriodSeconds=30, need > 40")
+
+    def test_longer_gunicorn_drain_needs_a_longer_grace_period(self) -> None:
+        self.edit(GUNICORN, "graceful_timeout = 30\n", "graceful_timeout = 60\n")
+        self.assertFails("terminationGracePeriodSeconds=45, need > 70")
+
+    def test_unreadable_gunicorn_drain_fails(self) -> None:
+        self.edit(GUNICORN, "graceful_timeout = 30\n", "")
+        self.assertFails("no `graceful_timeout = <seconds>` line")
 
     def test_enclii_replicas_drift_fails(self) -> None:
         self.edit("enclii.yaml", "    replicas: 2\n", "    replicas: 1\n")

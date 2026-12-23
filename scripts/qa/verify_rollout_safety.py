@@ -12,6 +12,9 @@ infra/k8s/production/kustomization.yaml) plus enclii.yaml, and checks, for every
   PodDisruptionBudget has exactly that Service's selector and still allows one eviction at the declared
   replica count;
 * httpGet readiness AND liveness probes, each on a port the container declares;
+* a `preStop` pause of at least MIN_PAUSE_S on every container, so a stopping pod keeps serving until the
+  Service has stopped sending it requests, and a `terminationGracePeriodSeconds` longer than that pause
+  plus gunicorn's `graceful_timeout`, so the pause does not cut a request short;
 * `runtime.replicas` of the same-named Service in enclii.yaml equals `spec.replicas`.
 
 Read-proof: prints how many Deployments, Services, PDBs and probes it compared; reading zero Deployments,
@@ -21,6 +24,7 @@ zero Services or zero PDBs is a failure, never a pass.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -28,7 +32,10 @@ import yaml
 
 KUSTOMIZATION = "infra/k8s/production/kustomization.yaml"
 ENCLII = "enclii.yaml"
+GUNICORN = "apps/api/gunicorn.conf.py"
 MIN_REPLICAS = 2
+MIN_PAUSE_S = 5
+DEFAULT_GRACE_S = 30  # Kubernetes' default terminationGracePeriodSeconds
 
 
 def _docs(path: Path) -> list[dict]:
@@ -95,6 +102,25 @@ def _container_ports(container: dict) -> set:
     return ports
 
 
+def _pause_seconds(container: dict) -> int:
+    """Seconds the container's preStop hook waits: `exec: [sleep, N]` or the native `sleep` action, else 0."""
+    hook = (container.get("lifecycle") or {}).get("preStop") or {}
+    command = [str(part) for part in (hook.get("exec") or {}).get("command") or []]
+    if len(command) == 2 and command[0].rsplit("/", 1)[-1] == "sleep" and command[1].isdigit():
+        return int(command[1])
+    seconds = (hook.get("sleep") or {}).get("seconds")
+    return seconds if isinstance(seconds, int) and not isinstance(seconds, bool) else 0
+
+
+def graceful_timeout(root: Path) -> tuple[int, list[str]]:
+    path = root / GUNICORN
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    found = re.search(r"^graceful_timeout = (\d+)$", text, re.MULTILINE)
+    if found is None:
+        return 0, [f"{GUNICORN}: no `graceful_timeout = <seconds>` line (the grace period is checked against it)"]
+    return int(found.group(1)), []
+
+
 def enclii_replicas(root: Path) -> tuple[dict[str, object], list[str]]:
     path = root / ENCLII
     if not path.is_file():
@@ -109,7 +135,7 @@ def enclii_replicas(root: Path) -> tuple[dict[str, object], list[str]]:
 
 
 def check_deployment(dep: dict, services: list[dict], pdbs: list[dict], enclii: dict[str, object],
-                     counts: dict[str, int]) -> list[str]:
+                     drain: int, counts: dict[str, int]) -> list[str]:
     errors: list[str] = []
     name = (dep.get("metadata") or {}).get("name", "?")
     spec = dep.get("spec") or {}
@@ -162,7 +188,9 @@ def check_deployment(dep: dict, services: list[dict], pdbs: list[dict], enclii: 
                 errors.append(f"PodDisruptionBudget {pdb_name}: allows no eviction at replicas={replicas} "
                               "(a node drain would block forever)")
 
-    containers = (((spec.get("template") or {}).get("spec") or {}).get("containers")) or []
+    pod = (spec.get("template") or {}).get("spec") or {}
+    grace = pod.get("terminationGracePeriodSeconds", DEFAULT_GRACE_S)
+    containers = pod.get("containers") or []
     if not containers:
         errors.append(f"Deployment {name}: no containers")
     for container in containers:
@@ -177,6 +205,15 @@ def check_deployment(dep: dict, services: list[dict], pdbs: list[dict], enclii: 
             counts["probes"] += 1
             if http.get("port") not in ports:
                 errors.append(f"Deployment {name}/{cname}: {kind} port {http.get('port')!r} is not a declared port")
+        pause = _pause_seconds(container)
+        if pause < MIN_PAUSE_S:
+            errors.append(f"Deployment {name}/{cname}: preStop pause={pause}s, need >= {MIN_PAUSE_S} "
+                          "(a stopping pod would refuse requests that are still being sent to it)")
+        else:
+            counts["pauses"] += 1
+            if grace <= pause + drain:
+                errors.append(f"Deployment {name}/{cname}: terminationGracePeriodSeconds={grace}, need > "
+                              f"{pause + drain} (preStop pause {pause} + gunicorn graceful_timeout {drain})")
 
     if name not in enclii:
         errors.append(f"{ENCLII}: no Service named {name} (runtime.replicas must equal the Deployment's)")
@@ -193,10 +230,12 @@ def compare(root: Path) -> tuple[list[str], dict[str, int]]:
     pdbs = [o for o in objects if o.get("kind") == "PodDisruptionBudget"]
     enclii, enclii_errors = enclii_replicas(root)
     errors.extend(enclii_errors)
+    drain, drain_errors = graceful_timeout(root)
+    errors.extend(drain_errors)
     counts = {"objects": len(objects), "deployments": len(deployments), "services": len(services),
-              "pdbs": len(pdbs), "probes": 0}
+              "pdbs": len(pdbs), "probes": 0, "pauses": 0}
     for dep in deployments:
-        errors.extend(check_deployment(dep, services, pdbs, enclii, counts))
+        errors.extend(check_deployment(dep, services, pdbs, enclii, drain, counts))
     if not deployments or not services or not pdbs:
         errors.append("read 0 Deployments, 0 Services or 0 PodDisruptionBudgets — refusing to pass on an empty read")
     return errors, counts

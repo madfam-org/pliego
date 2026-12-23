@@ -86,8 +86,9 @@ def asset_token(url_path: str, path: Path) -> str:
     return digest.hexdigest()[:10]
 
 
-# Files under apps/web that are tooling, not site: never served.
-WEB_PRIVATE_DIRS = frozenset({"scripts", "test", "tests", "node_modules"})
+# Files under apps/web that are tooling, not site: never served. `companion` is the archive pilot, a
+# local preview (`dev-server.mjs --companion`) that is not approved for production.
+WEB_PRIVATE_DIRS = frozenset({"companion", "scripts", "test", "tests", "node_modules"})
 WEB_PRIVATE_FILES = frozenset({"dev-server.mjs", "package.json", "package-lock.json"})
 
 

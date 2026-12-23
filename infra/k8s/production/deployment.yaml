@@ -60,6 +60,9 @@ spec:
       # unless this is false. The Service `pliego` produced PLIEGO_PORT=tcp://…:80, which collided with the
       # app's own PLIEGO_PORT and crash-looped the first deploy (gunicorn: invalid literal for int()).
       enableServiceLinks: false
+      # The preStop pause (10 s) plus gunicorn's graceful_timeout (30 s) plus a margin, so the pause never
+      # cuts short a render that is still finishing (scripts/qa/verify_rollout_safety.py).
+      terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
@@ -138,6 +141,12 @@ spec:
             # Renders are bursty CPU work (one per worker): a low request, a burst limit of 2 cores.
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 2000m, memory: 384Mi }
+          # gunicorn closes its listener as soon as it is told to stop, while traffic can still be on its way to
+          # this pod. Keep serving for a moment first, until the Service has stopped sending it requests.
+          lifecycle:
+            preStop:
+              exec:
+                command: ['sleep', '10']
           # Liveness is a static 200 with no dependency checks.
           livenessProbe:
             httpGet: { path: /health, port: http }

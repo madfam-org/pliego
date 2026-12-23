@@ -28,6 +28,13 @@ selector). A new pod must pass `/ready` before an old one stops, so a rollout is
 one live pod. `scripts/qa/verify_rollout_safety.py` fails the build if any of this regresses or if
 `runtime.replicas` in `enclii.yaml` drifts from the Deployment.
 
+An old pod waits 10 seconds (`preStop`) before gunicorn is told to stop. gunicorn closes its listener at
+once on that signal, while requests can still be on their way to the pod; the pause lets it answer them
+until the Service has stopped sending more. `terminationGracePeriodSeconds` (45) covers the pause plus
+gunicorn's `graceful_timeout` (30). On 2026-12-23 two rollouts in a row each lost one `/health` sample at
+the switch (1 of 27, then 1 of 50); the pause is the expected fix, to be confirmed with the sample below.
+The rollout that introduces it still stops a pod without the pause, so judge it on the **next** one.
+
 Two pods are safe because neither holds anything the other needs: each has its own render cache (a
 per-worker memory tier and a disk tier in its private `/tmp`), so a repeat render may be cold once per
 pod; the prerendered tier is baked into the image, so a fresh pod serves default views at once; the API

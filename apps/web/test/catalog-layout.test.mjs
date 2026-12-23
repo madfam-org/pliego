@@ -34,3 +34,9 @@ test('the selected object is scrolled to the middle of the list, never above the
   assert.equal(catalogScrollTop(39758, 70, 500), 39758 - 215);
   assert.equal(catalogScrollTop(1000, 600, 500), 1000);   // an item taller than the list shows its top
 });
+
+test('a menu with a long option stays inside its card', () => {
+  // The field's column must not take the menu's own width as its minimum: rigid-setup-box's mode
+  // names ran up to 112 px past the card (live studio, 2026-12-23).
+  assert.match(rule('.field'), /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});

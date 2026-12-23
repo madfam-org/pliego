@@ -3,8 +3,9 @@
 # /metrics on 9090 (internal, never routed through the tunnel).
 #   docker build -t pliego .            (build context: the repository root)
 #
-# - Base pinned by digest: python:3.12-slim multi-arch index, resolved 2026-10-10 with
-#   `docker buildx imagetools inspect python:3.12-slim`. Dependabot (docker) proposes bumps.
+# - Base pinned by digest: python:3.15-slim multi-arch index (`docker buildx imagetools inspect
+#   python:3.15-slim`). Dependabot (docker) proposes bumps. A new minor version also moves every
+#   `python-version` in .github/workflows, so the tests run on the Python the image ships.
 # - Runs as uid 1001 with a read-only root filesystem; only /tmp is writable (emptyDir in k8s).
 # - Every COPY source below is mirrored in the `paths` of .github/workflows/build-deploy.yml;
 #   scripts/qa/verify_deploy_paths.py fails CI when the two drift.

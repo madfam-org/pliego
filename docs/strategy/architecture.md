@@ -80,7 +80,7 @@ A `bump-commons-pin.yml` workflow (a scheduled pull request that moves the `proj
 One container serves everything (Fashion Cabinet's shape): landing at `/`, studio at `/studio/`,
 engine modules at `/engine/`, API at `/api/v1/`. Hosts (ruled by the owner 2026-10-10):
 `pliego.madfam.io` (landing), `pliego-app.madfam.io` (studio), `pliego-api.madfam.io` (API) — flat
-labels, one Service; serving since the first deploy (2026-10-10, docs/HONEST_STATUS.md). Container: Python 3.12 slim (digest-pinned), gunicorn, port 8000, metrics on
+labels, one Service; serving since the first deploy (2026-10-10, docs/HONEST_STATUS.md). Container: Python 3.15 slim (digest-pinned), gunicorn, port 8000, metrics on
 9090 (internal), uid 1001, read-only root filesystem, drop ALL, seccomp RuntimeDefault.
 
 ## 4. The commons: `sheet-hyperobjects`

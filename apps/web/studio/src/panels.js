@@ -27,6 +27,16 @@ export function paramText(v, p) {
 }
 
 /**
+ * Keyboard focus across a rebuild: call before, then call the result after, and the control at the
+ * same place in the rebuilt box has the focus again (a removed element drops it to the page's top).
+ * @param {HTMLElement} box @param {string} selector
+ */
+export function keepFocus(box, selector) {
+  const at = Array.from(box.querySelectorAll(selector)).indexOf(/** @type {any} */ (document.activeElement));
+  return () => { if (at >= 0) /** @type {HTMLElement|undefined} */ (box.querySelectorAll(selector)[at])?.focus({ preventScroll: true }); };
+}
+
+/**
  * The list's scrollTop that puts an item (offsetTop and height inside the list) in the middle of
  * the list's visible height; an item taller than the list shows its top.
  * @param {number} itemTop @param {number} itemHeight @param {number} listHeight
@@ -40,6 +50,7 @@ export function catalogScrollTop(itemTop, itemHeight, listHeight) {
  * @param {(slug: string) => void} onSelect
  */
 export function renderCatalog(list, items, current, i18n, onSelect) {
+  const refocus = keepFocus(list, 'button');
   const keep = list.scrollTop;
   const moved = list.dataset.current !== (current || '');
   list.dataset.current = current || '';
@@ -67,6 +78,7 @@ export function renderCatalog(list, items, current, i18n, onSelect) {
   // visitor's own scroll position when the panel is only re-rendered (language, parameters).
   const sel = /** @type {HTMLElement|null} */ (list.querySelector('[aria-current="true"]'));
   const li = sel && /** @type {HTMLElement} */ (sel.parentElement);
+  refocus();
   list.scrollTop = moved && li ? catalogScrollTop(li.offsetTop, li.offsetHeight, list.clientHeight) : keep;
 }
 
@@ -77,6 +89,7 @@ export function renderCatalog(list, items, current, i18n, onSelect) {
  * @param {boolean} enabled @param {I18n} i18n @param {(id: string) => void} onChange
  */
 export function renderModes(box, modes, current, enabled, i18n, onChange) {
+  const refocus = keepFocus(box, 'select');
   box.replaceChildren();
   box.hidden = !Array.isArray(modes) || modes.length < 2;
   if (box.hidden) return;
@@ -84,6 +97,7 @@ export function renderModes(box, modes, current, enabled, i18n, onChange) {
   for (const m of modes) sel.append(h('option', { value: m.id, selected: m.id === current, text: i18n.loc(m.label) || m.id }));
   sel.addEventListener('change', () => onChange(sel.value));
   box.append(h('div', { class: 'field' }, h('label', { for: 'mode-select', text: i18n.t('mode.label') }), sel));
+  refocus();
 }
 
 /**

@@ -18,11 +18,12 @@ import { sheetsFromDocument } from './render/scene.js';
 import { attachViewerInput } from './viewer-input.js';
 import { readingBook, fitBookCamera } from './book-layout.js';
 import { BookWorld } from './book-world.js';
-import { syncReadingMode } from './reading-mode.js';
+import { syncPhysics, syncReadingMode } from './reading-mode.js';
 import { needsPhysics } from './needs-engine.js';
 import { createMessages } from './messages.js';
 import { filterRows } from './catalog-search.js';
 import { homeHref } from './home-link.js';
+import { stickColumn } from './sticky-column.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const i18n = createI18n(STUDIO_STRINGS);
@@ -71,16 +72,26 @@ const needsEngine = (id) => !!state.engine && state.engine.kind === 'stub' && !!
 
 // ---------- rendering of panels ----------
 function renderAll() {
+  renderList();
+  if (!state.item) return;
+  $('object-title').textContent = i18n.loc(state.item.title);
+  document.title = `${i18n.loc(state.item.title)} — ${i18n.t('app.title')}`;
+  renderModes($('mode-field'), state.item.modes, state.mode, state.catalog?.source === 'api', i18n, onMode);
+  renderParams($('params-form'), $('params-note'), activeParams(), state.params, state.catalog?.source === 'api', i18n, onParam);
+  renderDocument();
+}
+
+/** The catalog and the object's description: what a new set of summaries changes. */
+function renderList() {
   const items = state.catalog ? state.catalog.items : [];
   $('catalog-source').textContent = state.catalog && state.catalog.source !== 'api' ? i18n.t('catalog.source.demo') : '';
   renderCatalog($('catalog-list'), items, state.item && state.item.slug, i18n, (slug) => selectItem(slug, null, null));
   filterCatalog();
-  if (!state.item) return;
-  $('object-title').textContent = i18n.loc(state.item.title);
-  $('object-summary').textContent = i18n.loc(state.item.description || state.item.summary);
-  document.title = `${i18n.loc(state.item.title)} — ${i18n.t('app.title')}`;
-  renderModes($('mode-field'), state.item.modes, state.mode, state.catalog?.source === 'api', i18n, onMode);
-  renderParams($('params-form'), $('params-note'), activeParams(), state.params, state.catalog?.source === 'api', i18n, onParam);
+  $('object-summary').textContent = state.item ? i18n.loc(state.item.description || state.item.summary) : '';
+}
+
+/** What a new document changes; never the parameters, or the slider in use would lose its focus. */
+function renderDocument() {
   renderExports($('exports'), $('export-note'), state.item.exports, state.catalog?.source === 'api', i18n, onExport, state.json ? onLocalSvg : null);
   if (state.json) buildDiagramView();
   if (state.controls) state.controls.relabel();
@@ -263,13 +274,7 @@ function noteStep(ms) {
   }
 }
 
-function syncPhysicsButton() {
-  const btn = $('btn-physics');
-  const available = !!(state.physics && state.physics.kind === 'engine');
-  btn.disabled = !available;
-  btn.title = available ? '' : i18n.t('physics.unavailable');
-  btn.setAttribute('aria-pressed', String(!!(state.engine && state.engine.kind === 'engine')));
-}
+const syncPhysicsButton = () => syncPhysics($('btn-physics'), state.physics, state.engine, i18n);
 
 let docGen = 0;
 async function useDocument(json, opts = {}) {
@@ -346,7 +351,7 @@ async function useDocument(json, opts = {}) {
   tracker.reset();
   shownOverlay = null;
   quiet = 0; received = 0;
-  renderAll();
+  renderDocument();
   setupInput();
   $('viewer').classList.remove('empty');
   setView(state.view, false);
@@ -361,7 +366,7 @@ function clearDocument() {
   Object.assign(state, { world: null, json: null, controls: null, diagram: null, overlay: null, grabbing: null, holdingLeaf: false });
   for (const id of ['controls', 'diagram', 'steps']) $(id).replaceChildren();
   for (const id of ['st-fps', 'st-strain', 'st-contacts']) $(id).textContent = '';
-  $('steps-card').hidden = true;
+  $('steps-card').hidden = $('btn-overlay').disabled = $('btn-physics').disabled = true;
   $('viewer').classList.add('empty');
   renderAll();
   setView(state.view, false);
@@ -371,32 +376,30 @@ async function selectItem(slug, rawParams, rawMode) {
   const item = state.catalog.items.find((it) => it.slug === slug) || state.catalog.items[0];
   if (!item) return;
   const current = latestDocument.begin();   // a later pick or parameter change wins over this one
-  const failed = (e) => { if (current()) { busy(false); clearDocument(); fail('error.document', e, () => selectItem(slug, rawParams, rawMode)); } };
-  state.item = item;
+  // Until the details are here, the panels, share link and exports belong to the object on screen.
+  const adopt = () => {
+    const modes = item.modes || [];
+    state.item = item;
+    state.mode = modes.some((m) => m.id === rawMode) ? rawMode : modes.length ? modes[0].id : null;
+    state.params = coerceParams(activeParams(), rawParams || {});
+  };
   notice(); status(); busy(true);
-  if (state.catalog.source === 'api' && !item.detailsLoaded) {
-    try {
-      const details = await fetchObject(item.slug);
-      item.parameters = details.parameters;
-      if (details.modes.length) item.modes = details.modes;
-      item.exports = details.exports;
-      item.description = details.description;
-      item.detailsLoaded = true;
-    } catch (e) { failed(e); return; }
-    if (!current()) return;
-  }
-  const modes = item.modes || [];
-  state.mode = modes.some((m) => m.id === rawMode) ? rawMode : modes.length ? modes[0].id : null;
-  state.params = coerceParams(activeParams(), rawParams || {});
-  renderAll();
   try {
-    const custom = hasParams(rawParams) ? state.params : null;
-    const json = await fetchDocument(item, state.catalog.source, custom, state.mode);
+    if (state.catalog.source === 'api' && !item.detailsLoaded) {
+      const { parameters, modes, exports, description } = await fetchObject(item.slug);
+      Object.assign(item, { parameters, exports, description, detailsLoaded: true }, modes.length ? { modes } : {});
+    }
+    if (!current()) return;
+    adopt(); renderAll();
+    const json = await fetchDocument(item, state.catalog.source, hasParams(rawParams) ? state.params : null, state.mode);
     if (!current()) return;   // the visitor picked another object or changed a parameter meanwhile
     await useDocument(json);
-    if (current()) busy(false);
-  } catch (e) { failed(e); }
-  if (current()) updateShare();
+  } catch (e) {
+    if (!current()) return;
+    adopt(); clearDocument();
+    fail('error.document', e, () => selectItem(slug, rawParams, rawMode));
+  }
+  if (current()) { busy(false); updateShare(); }
 }
 
 // ---------- view, input, loop ----------
@@ -518,7 +521,7 @@ async function refreshSummaries() {
     const summaries = await fetchSummaries(lang);
     if (lang !== i18n.lang) return;
     for (const it of state.catalog.items) it.summary = summaries.get(it.slug) ?? it.summary;
-    renderAll();
+    renderList();
   } catch (e) { console.warn(e); }   // the summaries on screen stay, in the previous language
 }
 
@@ -528,6 +531,7 @@ function wireStatic() {
   sel.addEventListener('change', () => i18n.setLang(sel.value));
   document.addEventListener(LANG_EVENT, () => { sel.value = i18n.lang; linkHome(); messages.relabel(); renderAll(); setPlaying(state.playing); updateShare(); invalidate(); refreshSummaries(); });
   linkHome();
+  stickColumn($('viewer-col'), document.querySelector('.statusbar'));
   $('catalog-search').addEventListener('input', filterCatalog);
   $('view-3d').addEventListener('click', () => setView('3d'));
   $('view-2d').addEventListener('click', () => setView('2d'));
@@ -574,8 +578,10 @@ async function init() {
   const early = messages.noticed;
   renderStatusStatic();
   state.view = state.share.view;
+  const { lang } = i18n;
   try {
-    state.catalog = await loadCatalog(location.href, i18n.lang);
+    state.catalog = await loadCatalog(location.href, lang);
+    if (lang !== i18n.lang) refreshSummaries();   // changed while the catalog was on its way
   } catch (e) {
     $('catalog-source').textContent = i18n.t('catalog.error');
     busy(false); clearDocument();

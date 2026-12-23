@@ -190,6 +190,24 @@ def test_runner_success_prints_counts_and_writes_formats(tmp_path):
     assert (tmp_path / "out" / "export.svg").read_bytes().startswith(b"<?xml")
 
 
+def test_cartridge_reads_a_stock_fabrication_limit_inside_the_sandbox(tmp_path):
+    """A cartridge may read a stock's smallest feature: ``pliego.stock.fabrication`` is allowed,
+    while the file loader beside it stays refused (the "file loader" escape above)."""
+    needs_kernel()
+    fold = (REPO / "apps" / "api" / "tests" / "fixtures" / "projects" / "valley-fold" /
+            "main.py").read_text()
+    src = ("limits = pliego.stock.fabrication('cardstock-250')\n"
+           "if float(limits['min_feature_mm']) != 2.0:\n"
+           "    raise ValueError('unexpected minimum feature')\n"
+           "limits['min_feature_mm'] = 0\n"
+           "if pliego.stock.fabrication('cardstock-250')['min_feature_mm'] != 2.0:\n"
+           "    raise ValueError('the card changed')\n") + fold
+    code, stdout, stderr, _report, _cart = run_runner(tmp_path, src, {"size": 100.0})
+    assert code == 0, (stdout, stderr)
+    assert stdout.strip() == ("verify: sheets=1 vertices=4 edges=5 faces=2 joins=0 errors=0 "
+                              "warnings=0")
+
+
 def test_runner_rejects_unknown_format_and_bad_params(tmp_path):
     code, stdout, _err, report, _cart = run_runner(tmp_path, "result = None\n", formats="stl")
     assert code == 1 and stdout.startswith("verify: sheets=0") and "errors=1" in stdout

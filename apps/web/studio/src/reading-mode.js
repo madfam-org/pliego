@@ -28,3 +28,10 @@ export function syncReadingMode(state, i18n) {
   }
   $('btn-restart').disabled = idle || (book && (r.busy || r.position === 0));
 }
+
+/** The "Paper physics" toggle: pressed while the paper engine runs, disabled where it is absent. */
+export function syncPhysics(btn, physics, engine, i18n) {
+  btn.disabled = physics?.kind !== 'engine';
+  btn.title = btn.disabled ? i18n.t('physics.unavailable') : '';
+  btn.setAttribute('aria-pressed', String(engine?.kind === 'engine'));
+}

@@ -27,7 +27,8 @@ node apps/web/dev-server.mjs --engine /path/to/packages/engine/src   # or PLIEGO
 
 Studio URL switches (testing): `?renderer=canvas2d` forces the Canvas 2D renderer,
 `?engine=stub` forces the stub, `?worker=off` steps the paper engine on the main thread, `?lang=es`
-picks a language. Share links carry the object in
+picks a language. `?play=1` folds the object named in `?slug=` on arrival, in the preview engine (the
+landing's second button uses it; it stays still under `prefers-reduced-motion`). Share links carry the object in
 `?slug=` and parameters in the hash (`#width=200&_view=2d`).
 
 ## Test

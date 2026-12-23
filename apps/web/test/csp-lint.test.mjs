@@ -64,7 +64,9 @@ test('HTML is CSP-clean', () => {
         const seoLink = /^<link\b/i.test(tag) && /\srel=["'](canonical|alternate)["']/i.test(tag);
         // a plain navigation to the platform's own public repository loads nothing into the page
         const sourceLink = /^<a\b/i.test(tag) && /^https:\/\/github\.com\/madfam-org\/pliego(\/|$)/.test(a[2]);
-        if (!seoLink && !sourceLink) problems.push(`${rel}: external ${a[1]}=${a[2]}`);
+        // The two sister platforms, linked from the landing only (owner, 2026-12-23).
+        const sisterLink = rel === 'index.html' && /^<a\b/i.test(tag) && ['https://yantra4d.com', 'https://fashioncabi.net'].includes(a[2]);
+        if (!seoLink && !sourceLink && !sisterLink) problems.push(`${rel}: external ${a[1]}=${a[2]}`);
       }
     }
   }

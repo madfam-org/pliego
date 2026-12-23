@@ -8,7 +8,7 @@
 /**
  * @param {string} search location.search
  * @param {string} hash location.hash
- * @returns {{slug: string|null, mode: string|null, params: URLSearchParams, view: '3d'|'2d', renderer: string|null, engine: string|null, worker: string|null, interaction: 'paper'|'inspect'}}
+ * @returns {{slug: string|null, mode: string|null, params: URLSearchParams, view: '3d'|'2d', renderer: string|null, engine: string|null, worker: string|null, interaction: 'paper'|'inspect', play: boolean}}
  */
 export function parseShare(search, hash) {
   const q = new URLSearchParams(search || '');
@@ -24,6 +24,7 @@ export function parseShare(search, hash) {
     engine: q.get('engine'),
     worker: q.get('worker'),
     interaction: q.get('interaction') === 'paper' ? 'paper' : 'inspect',
+    play: q.get('play') === '1',   // fold it on arrival; share links leave it out
   };
 }
 

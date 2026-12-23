@@ -372,7 +372,7 @@ function clearDocument() {
   setView(state.view, false);
 }
 
-async function selectItem(slug, rawParams, rawMode) {
+async function selectItem(slug, rawParams, rawMode, opts = {}) {
   const item = state.catalog.items.find((it) => it.slug === slug) || state.catalog.items[0];
   if (!item) return;
   const current = latestDocument.begin();   // a later pick or parameter change wins over this one
@@ -393,11 +393,11 @@ async function selectItem(slug, rawParams, rawMode) {
     adopt(); renderAll();
     const json = await fetchDocument(item, state.catalog.source, hasParams(rawParams) ? state.params : null, state.mode);
     if (!current()) return;   // the visitor picked another object or changed a parameter meanwhile
-    await useDocument(json);
+    await useDocument(json, opts);
   } catch (e) {
     if (!current()) return;
     adopt(); clearDocument();
-    fail('error.document', e, () => selectItem(slug, rawParams, rawMode));
+    fail('error.document', e, () => selectItem(slug, rawParams, rawMode, opts));
   }
   if (current()) { busy(false); updateShare(); }
 }
@@ -588,9 +588,10 @@ async function init() {
     fail('error.document', e, () => location.reload());
     return;
   }
-  await selectItem(state.share.slug || state.catalog.items[0]?.slug, state.share.params, state.share.mode);
+  const { slug, play } = state.share;   // a link that plays starts in the preview: exact, and full speed on any device
+  await selectItem(slug || state.catalog.items[0]?.slug, state.share.params, state.share.mode, { preview: play });
+  if (play && state.item?.slug === slug && !reducedMotion?.matches) setPlaying(true);
   if (!messages.noticed && early) notice(early.key);
-  const { slug } = state.share;
   if (!messages.noticed && slug && !state.catalog.items.some((it) => it.slug === slug)) notice('share.missing', { slug: slug.slice(0, 60) });
   kick();
 }

@@ -10,12 +10,14 @@ Cache busting (the Cloudflare-TTL lesson from Fashion Cabinet): served HTML has 
 asset URL that resolves to a file stamped ``?v=<token>``, where the token is
 ``sha256(url path, mtime_ns, size)[:10]`` of that file (a stat, never a read). A deploy changes the
 token, so the edge has never cached the new URL. Every response is ``Cache-Control: no-cache`` with
-an ETag (security.py), so revalidation is a cheap 304. Known limit: ES-module ``import`` specifiers
+an ETag (security.py), so revalidation is a cheap 304. Pages add ``no-transform`` and are gzipped
+here, because the edge does not compress a response that carries it. Known limit: ES-module ``import`` specifiers
 inside JavaScript are not rewritten; those files rely on no-cache + ETag revalidation.
 """
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import re
 from pathlib import Path
@@ -144,7 +146,7 @@ class StaticSite:
 
     def html_response(self, path: Path, page_url: str) -> Response:
         html = path.read_text(encoding="utf-8")
-        resp = Response(self.stamp(html, page_url), content_type=HTML)
+        resp = _page(self.stamp(html, page_url))
         resp.add_etag()
         return resp.make_conditional(request)
 
@@ -153,8 +155,7 @@ class StaticSite:
         path = self.web_file("404.html")
         if path is None:
             return None
-        return Response(self.stamp(path.read_text(encoding="utf-8"), "/"), status=404,
-                        content_type=HTML)
+        return _page(self.stamp(path.read_text(encoding="utf-8"), "/"), status=404)
 
     def file_response(self, path: Path, url_path: str) -> Response:
         if path.suffix.lower() == ".html":
@@ -162,6 +163,17 @@ class StaticSite:
         resp = send_file(path, mimetype=MIME[path.suffix.lower()], conditional=True,
                          etag=True, max_age=None)
         return resp
+
+
+def _page(html: str, status: int = 200) -> Response:
+    """An HTML response, gzipped when the request accepts it (mtime=0 keeps the ETag stable)."""
+    body = html.encode("utf-8")
+    zipped = request.accept_encodings.quality("gzip") > 0
+    resp = Response(gzip.compress(body, mtime=0) if zipped else body, status=status, content_type=HTML)
+    if zipped:
+        resp.headers["Content-Encoding"] = "gzip"
+    resp.vary.add("Accept-Encoding")
+    return resp
 
 
 def _robots(kind: str, settings: Settings) -> str:

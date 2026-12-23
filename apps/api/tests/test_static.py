@@ -3,6 +3,7 @@ llms files, schemas, and traversal attempts."""
 
 from __future__ import annotations
 
+import gzip
 import os
 import re
 from pathlib import Path
@@ -96,6 +97,40 @@ def test_html_etag_and_304(client):
     etag = first.headers["ETag"]
     again = client.get("/", base_url=LANDING, headers={"If-None-Match": etag})
     assert again.status_code == 304
+
+
+@pytest.mark.parametrize("path,base,status", [
+    ("/", LANDING, 200), ("/studio/", APP, 200), ("/studio/", LANDING, 200), ("/no-such-page", LANDING, 404),
+])
+def test_pages_ask_the_edge_to_pass_them_as_built(tree, client, path, base, status):
+    """The edge added its analytics script to every page; no-transform stops that, and also the edge's
+    compression, so the page is gzipped here."""
+    (tree / "apps" / "web" / "404.html").write_text("<!doctype html><title>Nothing here</title>", encoding="utf-8")
+    plain = client.get(path, base_url=base)
+    zipped = client.get(path, base_url=base, headers={"Accept-Encoding": "gzip, br"})
+    for resp in (plain, zipped):
+        assert resp.status_code == status
+        assert resp.headers["Cache-Control"] == "no-cache, no-transform"
+        assert "Accept-Encoding" in resp.headers["Vary"]
+    assert "Content-Encoding" not in plain.headers
+    assert zipped.headers["Content-Encoding"] == "gzip"
+    assert gzip.decompress(zipped.data) == plain.data
+    refused = client.get(path, base_url=base, headers={"Accept-Encoding": "gzip;q=0, br"})
+    assert "Content-Encoding" not in refused.headers
+
+
+def test_a_gzipped_page_revalidates(client):
+    gz = {"Accept-Encoding": "gzip"}
+    etag = client.get("/", base_url=LANDING, headers=gz).headers["ETag"]
+    assert etag != client.get("/", base_url=LANDING).headers["ETag"]
+    again = client.get("/", base_url=LANDING, headers={**gz, "If-None-Match": etag})
+    assert again.status_code == 304
+    assert again.data == b""
+
+
+def test_only_pages_carry_no_transform(client):
+    for path in ("/engine/index.js", "/assets/site.css", "/robots.txt"):
+        assert client.get(path, base_url=LANDING).headers["Cache-Control"] == "no-cache", path
 
 
 @pytest.mark.parametrize("path,ctype", [

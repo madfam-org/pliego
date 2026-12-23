@@ -33,6 +33,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        # The Enclii build workflow deploys production and only runs by hand, so a pull request's checks never
+        # exercise a new version. It gets its own pull request: read its diff first (see build-deploy.yml).
+        exclude-patterns: ["madfam-org/enclii*"]
 
   - package-ecosystem: docker
     directory: /

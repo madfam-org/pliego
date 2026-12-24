@@ -23,6 +23,6 @@ resources:
 # run unpinned before a real pin lands. The workload names the image with a `:latest` decoy that this block
 # rewrites to the digest (the rendered manifest carries no tag at all).
 images:
-- digest: sha256:2f15a25aee1bc0f03182f0c3b490a3ee66205980dc7c991e143e9090ebca67ba
+- digest: sha256:e9d72c1ca0eeae832d7a444fc6178d0cfb824ff36bb1813c932c051b152d76b6
   name: ghcr.io/madfam-org/pliego
   newName: ghcr.io/madfam-org/pliego

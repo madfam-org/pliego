@@ -1,9 +1,9 @@
 // @ts-check
 // Canvas2D 3-D fallback renderer for browsers without WebGL2. Draws the same world.render() mesh
 // with the same OrbitCamera: per-triangle projection, back-face aware two-sided colours, flat
-// Lambert shading (with paper translucency), painter's-algorithm depth sort, planar projected
-// shadows on the ground plane, and the optional crease overlay. Same interface as webgl.js. Not
-// drawn here: the darkened paper edges and pressed creases (`overlay.faint`, which needs a depth
+// Lambert shading (with paper translucency), painter's-algorithm depth sort (stacked layers put
+// right by paint-order.js), planar projected shadows on the ground plane, and the optional crease
+// overlay. Same interface as webgl.js. Not drawn here: the darkened paper edges and pressed creases (`overlay.faint`, which needs a depth
 // test this painter's algorithm has no cheap equivalent for) and the soft table shadow.
 // Printed content degrades: `art` and placed artwork are not drawn (flat paper colours only);
 // annotation texts are pinned on the folded paper (painted right after their triangle, only when
@@ -13,6 +13,7 @@ import { OrbitCamera } from './camera.js';
 import { hexToLinear } from './math.js';
 import { computeBounds, tableHeight, readTheme, LIGHT_DIR } from './scene.js';
 import { baryWeights, locateUv, localToUv, CAP_HEIGHT_EM, INK, TEXT_EM_PX } from './printed.js';
+import { settleLayers } from './paint-order.js';
 import { backingSize, coarsePointer } from '../frame-loop.js';
 
 const CAP_UNITS = TEXT_EM_PX * CAP_HEIGHT_EM;
@@ -168,8 +169,8 @@ export function createCanvas2DRenderer(canvas) {
         depth[t] = sw[a] + sw[b] + sw[c];
         order[n++] = t;
       }
-      const ord = order.subarray(0, n);
-      ord.sort((p, q) => depth[q] - depth[p]);
+      const eye = camera.eye();
+      const ord = settleLayers(order.subarray(0, n).sort((p, q) => depth[q] - depth[p]), { P, I, sx, sy, eye, radius: bounds.radius });
 
       if (annSpecs.length && annMesh !== I) locateAnnotations(r);
       const project = (w, a3, b3, c3) => {
@@ -195,7 +196,6 @@ export function createCanvas2DRenderer(canvas) {
         }
       };
 
-      const eye = camera.eye();
       ctx.lineJoin = 'round';
       ctx.lineWidth = 0.6;
       for (let k = 0; k < n; k++) {

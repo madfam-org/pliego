@@ -25,7 +25,7 @@ export function snapshotWorld(w) {
       gateOff: T.gateOff ? Uint8Array.from(T.gateOff) : null, coef: Float64Array.from(T.coef) },
     gates: w.gates ? w.gates.state() : [],
     drivers: { value: [...w.drivers.value], goal: [...w.drivers.goal], seqPos: w.drivers.seqPos, entry: [...w.drivers.entry], entryStep: w.drivers.entryStep, wind: w.drivers.wind,
-      program: w.drivers.program ? { rho: Float64Array.from(w.drivers.program.rho), free: Uint8Array.from(w.drivers.program.free), entry: Float64Array.from(w.drivers.program.entry), entryStep: w.drivers.program.entryStep } : null,
+      program: w.drivers.program ? { rho: Float64Array.from(w.drivers.program.rho), free: Uint8Array.from(w.drivers.program.free), entry: Float64Array.from(w.drivers.program.entry), entryStep: w.drivers.program.entryStep, layers: w.drivers.program.layers.state() } : null,
       kin: w.drivers.kin ? { a: Float64Array.from(w.drivers.kin.a), b: Float64Array.from(w.drivers.kin.b), n: w.drivers.kin.n, i: w.drivers.kin.i } : null },
     contactSide: w.contact ? w.contact.sideEntries() : [],
     edgeSide: w.edgeContact ? [...w.edgeContact.side] : [],
@@ -75,7 +75,7 @@ export function restoreWorld(w, s) {
   w.drivers.value = new Map(s.drivers.value); w.drivers.goal = new Map(s.drivers.goal);
   w.drivers.seqPos = s.drivers.seqPos; w.drivers.entry = new Map(s.drivers.entry); w.drivers.entryStep = s.drivers.entryStep; w.drivers.wind = s.drivers.wind;
   const pr = w.drivers.program, ps = s.drivers.program;
-  if (pr && ps) { pr.rho.set(ps.rho); pr.free = Uint8Array.from(ps.free); pr.entry = Float64Array.from(ps.entry); pr.entryStep = ps.entryStep; }
+  if (pr && ps) { pr.rho.set(ps.rho); pr.free = Uint8Array.from(ps.free); pr.entry = Float64Array.from(ps.entry); pr.entryStep = ps.entryStep; pr.layers.restore(ps.layers); }
   if (s.drivers.kin) w.drivers.kin = { ...s.drivers.kin, a: Float64Array.from(s.drivers.kin.a), b: Float64Array.from(s.drivers.kin.b), verts: w.drivers.kinVerts ?? w.drivers.program?.ownedVertices(w.mesh) ?? [] };
   if (w.contact) w.contact.restoreSides(s.contactSide);
   if (w.edgeContact) w.edgeContact.side = new Map(s.edgeSide ?? []);

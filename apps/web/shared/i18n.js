@@ -51,6 +51,21 @@ export function syncLangQuery(lang) {
 }
 
 /**
+ * A link to another Pliego page, in the language of this one. An address that names a language
+ * (`?lang=`) does not store it, so the next page has to be told; without one the stored choice or
+ * the browser's own languages decide there exactly as they did here, and the link stays as it is.
+ * @param {string} href relative or root-relative @param {string} lang current language
+ * @param {string} [search] query of this page's address
+ */
+export function carryLang(href, lang, search = globalThis.location ? globalThis.location.search : '') {
+  if (!new URLSearchParams(search).has('lang')) return href;
+  const [, path, query, hash] = /** @type {RegExpExecArray} */ (/^([^?#]*)\??([^#]*)(.*)$/s.exec(href));
+  const q = new URLSearchParams(query);
+  q.set('lang', lang);
+  return `${path}?${q}${hash}`;
+}
+
+/**
  * @param {Record<string, Record<string, string>>} table
  * @param {'en'|'es'|'fr'|'pt'} [initial]
  */

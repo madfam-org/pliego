@@ -13,7 +13,7 @@ import { keepFocus, paramText } from '../studio/src/panels.js';
 import { OrbitCamera } from '../studio/src/render/camera.js';
 import { stickyTop } from '../studio/src/sticky-column.js';
 import { overlayStale } from '../studio/src/frame-loop.js';
-import { createI18n, syncLangQuery } from '../shared/i18n.js';
+import { carryLang, createI18n, syncLangQuery } from '../shared/i18n.js';
 import { STUDIO_STRINGS } from '../studio/src/strings.js';
 
 const crane = { slug: 'paper-crane', title: { en: 'Paper crane', es: 'Grulla de papel' }, summary: 'A bird from one square.', tags: ['traditional'] };
@@ -46,6 +46,15 @@ test('the link home leaves the app host, whose / redirects back to the studio', 
   assert.equal(homeHref({ protocol: 'https:', hostname: 'pliego-app.madfam.io' }, 'es'), 'https://pliego.madfam.io/?lang=es');
   assert.equal(homeHref({ protocol: 'https:', hostname: 'pliego.madfam.io' }, 'es'), '../');
   assert.equal(homeHref({ protocol: 'http:', hostname: 'localhost' }, 'en'), '../');
+  assert.equal(homeHref({ protocol: 'https:', hostname: 'pliego.madfam.io', search: '?slug=a&lang=es' }, 'es'), '../?lang=es');
+});
+
+test('links to other pages keep the language only when this address names one', () => {
+  assert.equal(carryLang('/studio/', 'es', '?lang=es'), '/studio/?lang=es');
+  assert.equal(carryLang('/studio/?slug=bird-base&play=1', 'fr', '?utm=x&lang=es'), '/studio/?slug=bird-base&play=1&lang=fr');
+  assert.equal(carryLang('/studio/?slug=bird-base&play=1&lang=fr', 'pt', '?lang=pt'), '/studio/?slug=bird-base&play=1&lang=pt');
+  assert.equal(carryLang('/#open', 'es', '?lang=es'), '/?lang=es#open');
+  for (const href of ['/', '/studio/', '/studio/?slug=bird-base&play=1']) assert.equal(carryLang(href, 'es', ''), href);
 });
 
 test('a ?lang= in the address follows the language chosen; an address without one stays as it is', () => {

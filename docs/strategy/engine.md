@@ -258,6 +258,12 @@ The direction is the World option `windDir` (default +Z) until the contract adds
   Ku 2022, Thm 1), Miura-ori, V-fold and parallel-fold pop-ups (degree-4 vertex on the gutter;
   planar parallelogram four-bar).
 - **Kinematic sheets** (`sheet.kinematic`) follow their mechanism transforms exactly in both tiers.
+- **Layers of flat folds** (`src/kinematics/layers.js`). A program's finished flat fold is solved at
+  exactly 180°, so its layers share one plane and the pose no longer says which is on top. The program
+  remembers the side each face landed on (across a crease, the way it folds) until the faces clearly
+  part, and `render()` / `creaseLines()` draw a stack's layers 0.0002 of the sheet's diagonal apart in
+  that order. The solved pose, contact, `pick()` and `stats()` are not touched. Where a program itself passes
+  paper through paper there is no consistent order, and the crease directions win.
 
 ---
 

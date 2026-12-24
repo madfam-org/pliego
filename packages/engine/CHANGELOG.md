@@ -5,6 +5,11 @@
 
 ## 0.1.0 — unreleased (first published version)
 
+`render()` and `creaseLines()` draw the layers of a kinematic fold program's flat stacks a hair apart,
+in the order they came down (before, layers solved into one plane showed through each other). Solved
+positions, contact, `pick()` and `stats()` are unchanged; `snapshot()` carries the order. A crease that starts
+at exactly ±180° takes its sign from its mountain/valley assignment instead of from rounding.
+
 Optional `stateCoordinates: 'reference-displacement'` introduces a separately
 versioned binary64 displacement-authoritative research state. It carries small
 updates through predictor, elastic/GN evaluation, inertia, search and velocity,

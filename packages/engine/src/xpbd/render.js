@@ -8,6 +8,10 @@
  * when the World's `poseVersion` moved since they last did (an asleep or paused world costs nothing
  * per frame), or write into caller-provided Float32Arrays (`out`), which skips the copy a Worker
  * would otherwise make before transferring them; `pick()` reuses one scratch array.
+ *
+ * The faces a kinematic program folds flat onto each other are drawn a hair apart, in the order they
+ * came down (kinematics/layers.js): render() and creaseLines() only, the solved pose keeps them in
+ * one plane.
  */
 import { hypot3 } from '../fastmath.js';
 
@@ -40,12 +44,28 @@ export class RenderBuffers {
       for (let i = 0; i + 1 < chain.length; i++) { seg.push(chain[i], chain[i + 1]); kinds.push(k); segEdge.push(e); }
     }
     this.segVerts = Int32Array.from(seg);
+    // the document face of each drawn point, where a kinematic program may stack faces
+    const layers = w.drivers.program ? w.drivers.program.layers : null, m = w.mesh;
+    /** @type {any} */ this._layers = layers;
+    this._rFace = new Int32Array(layers ? r.nR : 0);
+    if (layers) for (let i = 0; i < 3 * m.nT; i++) this._rFace[r.triCorner[i]] = m.triFace[Math.floor(i / 3)];
+    this._segFace = layers ? this.segVerts.map((v) => m.vFace[v]) : new Int32Array(0);
     // positions: xyz pairs per segment; kinds: 0 mountain, 1 valley, 2 score, 3 perforation, 4 cut;
     // edges: document edge of each segment; names: pliego:edges_name of that edge (or null)
     this.lines = {
       positions: new Float32Array(3 * seg.length), kinds: Uint8Array.from(kinds), count: kinds.length,
       edges: Int32Array.from(segEdge), names: segEdge.map((e) => (doc.edgeNames ? doc.edgeNames[e] : null)),
     };
+  }
+
+  /** Sets the layers of flat stacks apart. @param {Float32Array} P points @param {Int32Array} face document face per point */
+  _separate(P, face) {
+    const move = this._layers && this._layers.offsets();
+    if (!move) return;
+    for (let i = 0; i < face.length; i++) {
+      const d = move.get(face[i]);
+      if (d) { P[3 * i] += d[0]; P[3 * i + 1] += d[1]; P[3 * i + 2] += d[2]; }
+    }
   }
 
   /**
@@ -57,6 +77,7 @@ export class RenderBuffers {
     const x = this.w.x, r = this.w.mesh.render, T = this.w.mesh.tris;
     const P = (out && out.positions) || this.positions, N = (out && out.normals) || this.normals;
     for (let i = 0; i < r.nR; i++) { const v = 3 * r.src[i]; P[3 * i] = x[v]; P[3 * i + 1] = x[v + 1]; P[3 * i + 2] = x[v + 2]; }
+    this._separate(P, this._rFace);
     N.fill(0);
     const C = r.triCorner;
     for (let t = 0; t < this.w.mesh.nT; t++) {
@@ -84,6 +105,7 @@ export class RenderBuffers {
     if (own && this._linesVersion === this.w.poseVersion) return this.lines;
     const x = this.w.x, S = this.segVerts, P = (out && out.positions) || this.lines.positions;
     for (let i = 0; i < S.length; i++) { const v = 3 * S[i]; P[3 * i] = x[v]; P[3 * i + 1] = x[v + 1]; P[3 * i + 2] = x[v + 2]; }
+    this._separate(P, this._segFace);
     const pr = this.w.presentation;
     if (pr && pr.update()) for (let i = 0; i < S.length; i++) pr.point(P, 3 * i, this.w.mesh.vSheet[S[i]]);
     if (own) { this._linesVersion = this.w.poseVersion; return this.lines; }

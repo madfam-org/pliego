@@ -10,11 +10,16 @@
  * blend of the other listed angles) solves every other free angle, so the faces never tear apart.
  * Sheets without interior vertices have no closure condition and follow the blend exactly.
  * The worst closure residual of the last update is exposed as `residual` (World.stats()).
+ *
+ * `layers` follows which face lies over which in flat stacks, so that render() can draw them apart.
  */
 import { FaceTree, LoopClosure, flat3, faceRigidPose } from './facetree.js';
+import { LayerOrder } from './layers.js';
 import { mv3 } from './linalg.js';
 
 const DEG = Math.PI / 180;
+/** How far a flat fold is opened to see which side an initially folded face came from. */
+const AJAR = 0.5 * DEG;
 
 export class KinematicProgram {
   /** @param {any} w World (doc, mesh, theta of the initial frame) */
@@ -38,7 +43,13 @@ export class KinematicProgram {
     // start angles: measured on the initial frame (mesh hinge mean per document edge)
     this.rho = new Float64Array(doc.nE);
     const sum = new Float64Array(doc.nE), cnt = new Int32Array(doc.nE);
-    for (let h = 0; h < w.mesh.nH; h++) { const e = w.mesh.hingeDoc[h]; if (e >= 0) { sum[e] += w.theta[h]; cnt[e]++; } }
+    for (let h = 0; h < w.mesh.nH; h++) {
+      const e = w.mesh.hingeDoc[h];
+      if (e < 0) continue;
+      // exactly flat, +180° and −180° are one pose and rounding picks the sign: the crease's own direction decides
+      const a = w.theta[h], way = Math.abs(a) < Math.PI - 1e-6 ? 0 : doc.assignment[e] === 'V' ? 1 : doc.assignment[e] === 'M' ? -1 : 0;
+      sum[e] += way ? way * Math.abs(a) : a; cnt[e]++;
+    }
     for (let e = 0; e < doc.nE; e++) if (cnt[e]) this.rho[e] = sum[e] / cnt[e];
     this.rho0 = Float64Array.from(this.rho);
     this.free = new Uint8Array(doc.nE);
@@ -46,6 +57,19 @@ export class KinematicProgram {
     /** @type {Float64Array} */
     this.entry = Float64Array.from(this.rho);
     this.residual = 0;
+    this.layers = new LayerOrder(doc, this.sheets.map((x) => x.s));
+    this.followLayers(this.facePoses(this.rho));
+  }
+
+  /** The pose of every face at fold angles rho. @param {ArrayLike<number>} rho */
+  facePoses(rho) {
+    return new Map(this.sheets.flatMap((sh) => [...sh.tree.transforms(rho, this.rootPose.get(sh.s))]));
+  }
+
+  /** Tell `layers` the current pose. @param {Map<number, {R:number[], t:number[]}>} T facePoses(this.rho) */
+  followLayers(T) {
+    const most = Math.PI - AJAR;
+    this.layers.update(T, this.rho, () => this.facePoses(this.rho.map((a) => Math.max(-most, Math.min(most, a)))));
   }
 
   /** Vertices the program poses (all vertices of its sheets). @param {any} mesh */
@@ -86,6 +110,7 @@ export class KinematicProgram {
       if (Math.abs(a - a0) > travel) { travel = Math.abs(a - a0); driver = e; }
     }
     this.residual = 0;
+    /** @type {Map<number, {R:number[], t:number[]}>} */ const poses = new Map();
     for (const sh of this.sheets) {
       let rho = guess;
       if (sh.loop.loops.length) {
@@ -107,6 +132,7 @@ export class KinematicProgram {
       for (let e = 0; e < this.rho.length; e++) if (w.doc.eSheet[e] === sh.s && !sh.loop.varOf.has(e)) this.rho[e] = guess[e];
       // pose mesh vertices by their faces' rigid transforms
       const T = sh.tree.transforms(this.rho, this.rootPose.get(sh.s));
+      for (const [f, tr] of T) poses.set(f, tr);
       const m = w.mesh, X = w.fixedTarget;
       for (let v = 0; v < m.nV; v++) {
         if (m.vSheet[v] !== sh.s) continue;
@@ -119,6 +145,7 @@ export class KinematicProgram {
       }
     }
     this.free = free;
+    this.followLayers(poses);
     void flat3;
   }
 }

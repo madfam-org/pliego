@@ -257,14 +257,14 @@ def g_panel(built, op):
 
 def g_place(built, op, names):
     for name in names:
-        c = built["counters"][name]
+        c = g_work(built["counters"][name], op["work"])
         built["sheets"][name].placement = pliego.Placement(
             tuple(value(c) for value in op["origin"]), tuple(value(c) for value in op["turn"]))
 
 
 def g_present(built, op, names):
     for name in names:
-        c = built["counters"][name]
+        c = g_work(built["counters"][name], op["work"])
         root = None if op["root"] is None else (op["root"][0](c), op["root"][1](c))
         end = None
         if op["origin"] is not None or op["turn"] is not None:
@@ -292,7 +292,7 @@ def g_lines(built, op, names):
                     points.append(points[0])
                 look = {"label": g_text(item["label"] or op["label"], c),
                         "name": g_text(item["edge_name"] or op["edge_name"], c)}
-                if op["kind"] == "cut":
+                if op["kind"] == "cut" and op["treatment"](c) is None:
                     mark = sheet.cut(points, **look)
                 elif op["kind"] == "kiss":
                     mark = sheet.halfcut(points, **look)
@@ -397,8 +397,8 @@ def g_edge_at(built, name, point):
     return pliego.assembly.EdgeRef(built["sheets"][name], best)
 
 
-def g_folds(built, folds, c):
-    """(line, angle) for each line a fold list names, in the order it names them."""
+def g_folds(built, folds, c, on=None):
+    """(line, angle) for each line a fold list names; `on` is the sheet when one is meant."""
     out = []
     for item in folds:
         for at in range(1 if item["sheets"] is None else item["sheets"](c)):
@@ -406,18 +406,18 @@ def g_folds(built, folds, c):
             if item["which"] or item["at"] is not None:
                 for own in g_envs(e, item):
                     out.extend((mark, None if item["angle"] is None else item["angle"](own))
-                               for mark in g_named(built, item, own))
+                               for mark in g_named(built, item, own, on))
                 continue
-            for _, mark, own in g_drawn(built, item, e)[1]:
+            for _, mark, own in g_drawn(built, item, e, on)[1]:
                 seen = g_work({**e, **own}, item["work"])
                 if item["when"] is None or g_truth(item["when"](seen)):
                     out.append((mark, None if item["angle"] is None else item["angle"](seen)))
     return out
 
 
-def g_drawn(built, item, c):
+def g_drawn(built, item, c, on=None):
     """Every line a node drew on one sheet, by the node's name for them."""
-    name = g_only(built, g_text(item["sheet"], c))
+    name = g_only(built, g_text(item["sheet"], c) or on)
     line = (name, g_text(item["line"], c))
     if line not in built["lines"]:
         known = [text for sheet, text in built["lines"] if sheet == name]
@@ -425,12 +425,12 @@ def g_drawn(built, item, c):
     return line, built["lines"][line]
 
 
-def g_named(built, item, c):
+def g_named(built, item, c, on=None):
     """The one line an item points at: by its place, or by its number."""
     if item["at"] is not None:
-        return [g_edge_at(built, g_only(built, g_text(item["sheet"], c)),
+        return [g_edge_at(built, g_only(built, g_text(item["sheet"], c) or on),
                           g_points([item["at"]], c)[0])]
-    line, lines = g_drawn(built, item, c)
+    line, lines = g_drawn(built, item, c, on)
     want = tuple(which(c) for which in item["which"])
     found = [mark for numbers, mark, _own in lines if numbers == want]
     if not found and len(want) == 1 and 0 <= want[0] < len(lines):
@@ -548,7 +548,7 @@ def g_pose(built, op, c):
             if item["shape"] is not None:
                 shaped[name] = (e, item)
                 continue
-            pose[name] = {"angles": dict(g_folds(built, item["folds"], e))}
+            pose[name] = {"angles": dict(g_folds(built, item["folds"], e, name))}
             if item["root"] is not None:
                 pose[name]["root"] = g_points([item["root"]], e)[0]
     if shaped and len(shaped) != len(built["sheets"]):

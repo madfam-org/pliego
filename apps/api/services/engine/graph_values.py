@@ -155,7 +155,9 @@ class Scope:
             def spell(one, at):
                 if isinstance(one, str):
                     return repr(one)
-                if isinstance(one, dict) and "expr" not in one:
+                if isinstance(one, dict) and "values" in one:
+                    return f"g_text({self._text(one, at, seen)}, c)"
+                if isinstance(one, dict) and not set(one) & {"expr", "pick"}:
                     if set(one) - set(_LANGS) or "en" not in one \
                             or not all(isinstance(text, str) for text in one.values()):
                         raise GraphError(f"{at}: {one!r} is not a text")

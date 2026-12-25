@@ -168,7 +168,7 @@ class _Program:
             if kind in _MODEL_OPS and name in ("work", "count"):
                 seen = ("s",) if name == "work" else ()
             elif kind in _SHEET_OPS:
-                seen = ("n",)
+                seen = ("n",) if name in ("work", "when") else ("n", *extra)
             fields["copies" if name == "count" else name] = self._setting(node, name, seen)
         if kind == "require":
             return _items({"op": "'require'", **fields})

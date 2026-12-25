@@ -179,12 +179,16 @@ def g_envs(c, item):
     envs = [c]
     for name, count in zip(G_LOOPS, item["count"], strict=False):
         envs = [{**e, name: float(at)} for e in envs for at in range(count(e))]
-    out = []
-    for e in envs:
-        e = g_work(e, item["work"])
-        if item["when"] is None or g_truth(item["when"](e)):
-            out.append(e)
-    return out
+    return [e for e in (g_there(e, item) for e in envs) if e is not None]
+
+
+def g_there(c, item):
+    """The counters and workings of an item where it is there, else None. A test that reads no
+    working comes first, so that workings are only worked out for what is drawn."""
+    if item["first"] and not g_truth(item["when"](c)):
+        return None
+    c = g_work(c, item["work"])
+    return c if item["first"] or item["when"] is None or g_truth(item["when"](c)) else None
 
 
 def g_ordered(entries, op, c, value):
@@ -214,8 +218,8 @@ def g_points(points, c):
     for entry in points:
         if isinstance(entry, dict):
             for at in range(entry["repeat"](c)):
-                e = g_work({**c, "p": float(at)}, entry["work"])
-                if entry["when"] is None or g_truth(entry["when"](e)):
+                e = g_there({**c, "p": float(at)}, entry)
+                if e is not None:
                     out.extend(g_points(entry["points"], e))
         else:
             out.append((entry[0](c), entry[1](c)))
@@ -409,8 +413,8 @@ def g_folds(built, folds, c, on=None):
                                for mark in g_named(built, item, own, on))
                 continue
             for _, mark, own in g_drawn(built, item, e, on)[1]:
-                seen = g_work({**e, **own}, item["work"])
-                if item["when"] is None or g_truth(item["when"](seen)):
+                seen = g_there({**e, **own}, item)
+                if seen is not None:
                     out.append((mark, None if item["angle"] is None else item["angle"](seen)))
     return out
 

@@ -238,7 +238,7 @@ class Scope:
             out.append(_dict({
                 "repeat": self._count(entry["repeat"], where, seen),
                 "work": self._work(work, where, (*seen, "p")),
-                "when": self._condition(entry.get("when"), where, inner),
+                **self._test(entry.get("when"), where, inner),
                 "points": self._outline(entry["points"], where, inner)}))
         return "[" + ", ".join(out) + "]"
 
@@ -257,8 +257,14 @@ class Scope:
         work = item.get("work") or []
         out = {"count": "[" + ", ".join(spelled) + "]", "work": self._work(work, where, seen)}
         seen = (*seen, *WORKINGS[:len(work)])
-        out["when"] = self._condition(item.get("when"), where, seen)
+        out.update(self._test(item.get("when"), where, seen))
         return out, seen
+
+    def _test(self, value, where, seen) -> dict:
+        """When an item is there, and whether that can be told before its workings."""
+        text = self._condition(value, where, seen)
+        return {"when": text, "first": repr(value is not None and not any(
+            f"c[{name!r}]" in text for name in WORKINGS))}
 
     def _each(self, value, where, spell) -> str:
         if not isinstance(value, list) or len(value) > _MOST:
